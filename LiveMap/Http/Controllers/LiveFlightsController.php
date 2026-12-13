@@ -53,6 +53,7 @@ class LiveFlightsController extends Controller
     private const PUFFER_ROUTE_S = 300;
     private const PUFFER_FEHLER_S = 8;
     private const ZEITLIMIT_S = 6;
+    private const OFFLINE_KARENZ_MS = 180_000;
 
     public function index(): JsonResponse
     {
@@ -81,7 +82,11 @@ class LiveFlightsController extends Controller
         if (!$live['ok'] && $php === null) {
             return $this->antwort(['ok' => false, 'quelle' => 'beide', 'fehler' => $live['fehler'], 'fluege' => []], 503);
         }
-        $zusammen = FlugNormalisierer::zusammenfuehren($live['ok'] ? $live['fluege'] : [], $php ?? []);
+        // Schalter „offline markieren“ (Standard aus): nur wenn live wirklich geantwortet hat;
+        // Fluege, die juenger als das live-Fenster (180 s) sind, nie.
+        $offlineAb = $live['ok'] && filter_var(self::einstellung('acars.livemap_offline_markieren', false), FILTER_VALIDATE_BOOLEAN)
+            ? (int) (microtime(true) * 1000) - self::OFFLINE_KARENZ_MS : null;
+        $zusammen = FlugNormalisierer::zusammenfuehren($live['ok'] ? $live['fluege'] : [], $php ?? [], $offlineAb);
         $antwort = ['ok' => true, 'quelle' => 'beide', 'fluege' => $zusammen['fluege'], 'zugeordnet' => $zusammen['zugeordnet']];
         if (!$live['ok']) {
             $antwort['warnung'] = $live['fehler'];

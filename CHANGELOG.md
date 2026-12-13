@@ -4,6 +4,33 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [5.3.1] — 2026-12-13
+
+### Added / Neu
+- **Abgerissene Flüge als „offline“ (Schalter, Standard aus):** Nur mit der Quelle „beide“.
+  Hat ein laufender AeroACARS-PIREP keinen Flug mehr auf AeroACARS Live (der Client sendet keine
+  Live-Daten mehr, etwa nach Absturz oder Verbindungsabbruch), bleibt er auf der Karte, wird aber als offline gezeigt (grau, unten in der
+  Tafel). So kann der Pilot an der Stelle wieder einsteigen, und die Karte zeigt ihn nicht als
+  live. In der Tafel steht „offline“ statt der letzten Phase. Nicht markiert werden: andere ACARS, Flüge in den ersten 3 Minuten, Piloten, die auf live
+  unter anderem Rufzeichen fliegen, Crew-Berichte (Shared Cockpit) mit live fliegendem
+  Gastgeber, und alles, wenn live nicht antwortet. Ohne Schalter werden keine Flüge zusätzlich als offline markiert.
+  *Lost flights as “offline” (option, off by default, source “both” only): a running AeroACARS
+  PIREP whose pilot has no flight on AeroACARS Live stays on the map but is shown as offline.
+  Other ACARS, flights in their first 3 minutes, pilots flying live under another callsign,
+  Shared Cockpit crew reports with a live host, and everything while live does not answer are
+  never marked. With the option off no flights are additionally marked offline.*
+
+### Changed / Geändert
+- **Tafel: „offline“ statt der letzten Phase** bei jedem Offline-Flug, auch bei denen, die
+  AeroACARS Live selbst als offline meldet. *Board: “offline” instead of the last phase for every
+  offline flight.*
+
+### Upgrade
+Nur `modules/LiveMap` tauschen, dann Admin → LiveMap → „Mark lost flights as offline“ nach
+Wunsch einschalten. *Only replace `modules/LiveMap`, then switch the option on if wanted.*
+
+---
+
 ## [5.3.0] — 2026-11-13
 
 ### Added / Neu

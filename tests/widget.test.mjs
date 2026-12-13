@@ -521,7 +521,7 @@ test('Tafelzeile: echte zeileAktiv liefert die Zellen in Kopf-Reihenfolge, ETA n
   const jetzt = Date.now();
   const knoten = () => ({ style: { setProperty() {} }, setAttribute() {}, addEventListener() {}, innerHTML: '' });
   const ctx = {
-    LM3, LM_SPRACHE: 'de', LM_T: { pilot: 'Pilot' }, zustand: { auswahl: null }, waehle() {},
+    LM3, LM_SPRACHE: 'de', LM_T: { pilot: 'Pilot', offline: 'offline' }, zustand: { auswahl: null }, waehle() {},
     document: { createElement: knoten },
     logoFuer: () => null, logoHtml: () => '',
     weg: (f) => LM3.fortschritt({ lat: 50, lon: 8 }, { lat: 41, lon: 2 }, f.pos),
@@ -548,6 +548,11 @@ test('Tafelzeile: echte zeileAktiv liefert die Zellen in Kopf-Reihenfolge, ETA n
   assert.match(zelle(html, 'lm3-sp-eta'), /^\d\d:\d\dz$/);
   assert.equal(zelle(zeile('CLIMB'), 'lm3-sp-eta'), '');
   assert.equal(zelle(zeile('CRUISE', { status: 'offline' }), 'lm3-sp-eta'), '');
+  // offline: Phase-Spalte nennt „offline“ statt der letzten Phase (Thomas 13.12.: Leiche sah aus wie „Boarding“)
+  const pille = (h) => { const m = h.match(/<span class="lm3-pille">([^<]*)<\/span>/); return m ? m[1] : null; };
+  assert.equal(pille(zeile('BOARDING', { status: 'offline' })), 'offline');
+  assert.notEqual(pille(zeile('CRUISE')), 'offline');
+  assert.deepEqual(oben(zeile('CRUISE', { status: 'offline' })), kopf, 'offline-Zeile hat dieselben Spalten');
   assert.equal(zelle(zeile('CRUISE', { last_seen: jetzt - 11 * 60000 }), 'lm3-sp-eta'), '');
   assert.equal(zelle(zeile('CRUISE', { aircraft_icao: '<b>' }), 'lm3-sp-typ'), '&lt;b&gt;');   // escaped
 });

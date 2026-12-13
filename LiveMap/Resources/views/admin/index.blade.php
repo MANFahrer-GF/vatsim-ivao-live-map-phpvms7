@@ -176,6 +176,15 @@
           </div>
           <div class="lma-zeile" data-lma-live>
             <div>
+              <label for="offline_markieren">Mark lost flights as offline</label>
+              <p class="lma-hilfe">Only with source <em>both</em>. A running AeroACARS PIREP whose pilot no longer sends to AeroACARS Live stays on the map, but is shown as offline. Leave this off if your pilots do not stream to AeroACARS Live.</p>
+            </div>
+            <div>
+              <label class="lma-schalter"><input type="checkbox" id="offline_markieren" name="offline_markieren" value="1" {{ $lmAn('acars.livemap_offline_markieren', false) ? 'checked' : '' }}> Show as offline</label>
+            </div>
+          </div>
+          <div class="lma-zeile" data-lma-live>
+            <div>
               <label for="live_url">AeroACARS Live address</label>
               <p class="lma-hilfe">Leave as is. Only the official server is accepted, because the read key is sent there.</p>
             </div>

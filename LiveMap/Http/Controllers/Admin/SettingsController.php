@@ -147,6 +147,7 @@ class SettingsController extends Controller
             'acars.livemap_live_url'                    => $liveUrl,
             'acars.livemap_live_key'                    => $liveKey,
             'acars.livemap_va_prefix'                   => strtolower(trim((string) ($validated['va_prefix'] ?? ''))),
+            'acars.livemap_offline_markieren'           => $request->boolean('offline_markieren'),
             'acars.livemap_theme_mode'                  => $validated['theme_mode'] ?? 'auto',
             'acars.livemap_min_height'                  => (int) ($validated['min_height'] ?? 420),
             'acars.livemap_max_height'                  => max((int) ($validated['min_height'] ?? 420), (int) ($validated['max_height'] ?? 1000)),
@@ -715,6 +716,12 @@ class SettingsController extends Controller
                 'description' => 'Only show AeroACARS Live flights of this VA (e.g. gsg); empty = all',
                 'type'        => 'string',
                 'default'     => '',
+            ],
+            'acars.livemap_offline_markieren' => [
+                'name'        => 'Live Map: Mark AeroACARS flights without live signal as offline',
+                'description' => 'Source "beide" only: a running AeroACARS PIREP whose pilot has no flight on AeroACARS Live is shown as offline (kept on the map)',
+                'type'        => 'bool',
+                'default'     => false,
             ],
             'acars.livemap_theme_mode' => [
                 'name'        => 'Live Map: Light/Dark',

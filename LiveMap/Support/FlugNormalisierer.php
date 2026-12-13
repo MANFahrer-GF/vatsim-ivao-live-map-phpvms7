@@ -316,7 +316,7 @@ final class FlugNormalisierer
      *
      * @return array{fluege: array, zugeordnet: int}
      */
-    public static function zusammenfuehren(array $live, array $phpvms): array
+    public static function zusammenfuehren(array $live, array $phpvms, ?int $offlineAb = null): array
     {
         $frei = $phpvms;
         $zugeordnet = 0;
@@ -363,7 +363,34 @@ final class FlugNormalisierer
 
         $frei = array_filter($frei, fn ($p) => !isset($b3Gastgeber[(string) ($p['_sc_gast'] ?? '')]));
 
+        // Laufender AeroACARS-PIREP, dessen Pilot auf live gar keinen Flug hat: der
+        // Client sendet keine Live-Daten mehr (Absturz, Verbindung, Streaming). Er bleibt
+        // sichtbar, damit der Pilot an der Stelle wieder einsteigen kann, aber als
+        // „offline“ (Thomas 13.12.2026). Nur mit Schalter (Aufrufer: nur wenn live
+        // geantwortet hat), nie fuer andere ACARS, nie in den ersten Minuten.
+        if ($offlineAb !== null) {
+            $livePiloten = [];
+            foreach ($live as $l) {
+                $livePiloten[(string) ($l['pilot'] ?? '')] = true;
+            }
+            foreach ($frei as $j => $p) {
+                $gestartet = $p['started_at'] ?? null;
+                if (self::istAeroacars($p['acars'] ?? null) && is_int($gestartet) && $gestartet <= $offlineAb
+                    && !array_intersect_key($livePiloten, array_flip($p['_pilot'] ?? []))
+                    // Crew-Bericht (Shared Cockpit): fliegt der Gastgeber live, ist der Flug nicht tot
+                    && !isset($livePiloten[(string) ($p['_sc_gast'] ?? '')])) {
+                    $frei[$j]['status'] = 'offline';
+                }
+            }
+        }
+
         return ['fluege' => array_merge(array_values($live), self::ohneSpurtraeger($frei)), 'zugeordnet' => $zugeordnet];
+    }
+
+    /** PIREP-Quelle „AeroACARS/3.3.4“, „AeroACARS/2.1.24 (manual)“ … */
+    public static function istAeroacars($quelle): bool
+    {
+        return stripos(ltrim((string) ($quelle ?? '')), 'aeroacars') === 0;
     }
 
     /** „ITY 4532“ → „ITY4532“ (wie `LM3.rufzeichenSchluessel` im Widget). */

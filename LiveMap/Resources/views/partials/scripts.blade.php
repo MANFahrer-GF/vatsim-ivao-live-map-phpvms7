@@ -1917,7 +1917,8 @@
                         '<span class="lm3-sp-dist">' + (w ? '<span class="lm3-rest">' + Math.round(w.rest) + ' nm</span>' +
                             '<i class="lm3-fort" aria-hidden="true"><i style="width:' + Math.round(w.anteil * 100) + '%"></i></i>' : '') + '</span>' +
                         '<span class="lm3-sp-eta">' + lmEsc(LM3.etaFuerFlug(f, w, Date.now())) + '</span>' +
-                        '<span class="lm3-sp-phase"><span class="lm3-pille">' + lmEsc(LM3.phaseLabel(phase)) + '</span></span>' +
+                        // offline: das Wort statt der letzten Phase, sonst sieht ein abgerissener Flug aus wie ein laufender
+                        '<span class="lm3-sp-phase"><span class="lm3-pille">' + lmEsc(f.status === 'offline' ? LM_T.offline : LM3.phaseLabel(phase)) + '</span></span>' +
                         // Shared Cockpit: Kennzeichen hinter dem Namen; die Zelle schneidet ab, der volle Text steht im title.
                         (sc ? '<span class="lm3-sp-pilot" title="' + lmEsc([f.pilot_name, sc].filter(Boolean).join(' · ')) + '">' +
                             lmEsc(f.pilot_name || '') + ' <span class="lm3-sc">· ' + lmEsc(sc) + '</span></span>'

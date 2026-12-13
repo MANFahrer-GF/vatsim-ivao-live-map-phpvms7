@@ -1,9 +1,17 @@
-LiveMap v5.3.0 - Install Package
+LiveMap v5.3.1 - Install Package
 ================================
 
 Contents:
   LiveMap/                     -> phpVMS module (copy to <phpvms-root>/modules/LiveMap/)
   live_map.blade.php           -> theme file (one line, copy into each theme in use)
+
+Changed in v5.3.1:
+
+  - New option (source "both" only, off by default): a running AeroACARS
+    PIREP whose pilot no longer sends to AeroACARS Live stays on the map,
+    but is shown as offline. Leave it off if your pilots do not stream to
+    AeroACARS Live. Admin -> LiveMap -> "Mark lost flights as offline".
+  - Board: "offline" instead of the last phase for every offline flight.
 
 Changed in v5.3.0:
 

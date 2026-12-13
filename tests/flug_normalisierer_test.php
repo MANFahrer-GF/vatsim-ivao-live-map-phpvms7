@@ -133,6 +133,35 @@ pruefe('Beide: ohne Rufzeichen, anderes Ziel → zwei Fluege', N::zusammenfuehre
 pruefe('Beide: ein PIREP wird nur einmal vergeben', N::zusammenfuehren([$liveFlug, $liveFlug], [$pirep])['zugeordnet'] === 1);
 pruefe('Beide: ohne live nur die PIREPs', count(N::zusammenfuehren([], [$pirep, $ohneCsPirep])['fluege']) === 2);
 
+// Leichen (Thomas 13.12.2026): laufender AeroACARS-PIREP, dessen Pilot auf live keinen Flug hat → offline, bleibt in der Liste.
+// Nur mit Schalter ($ab = Grenze in ms: Fluege, die davor begonnen haben); null = aus (Standard, andere VAs).
+$t = 1_793_325_000_000; $ab = $t - 180_000;
+$pp = fn (string $id, string $cs, string $uid, ?string $src, ?int $start) => N::ausPhpvms(['pirep_id' => $id, 'callsign' => $cs, 'status' => 'ENR', 'lat' => 48, 'lon' => 10,
+    'user_id' => $uid, 'source_name' => $src, 'created_ms' => $start]);
+$aaPirep = $pp('p9', 'MPH2', '2', 'AeroACARS/3.3.4', $t - 3_600_000);
+$aaManuell = $pp('p8', 'MPH3', '3', 'AeroACARS/3.1.2 (manual)', $t - 3_600_000);
+$stratos = $pp('p7', 'GSG77', '5', 'Stratos', $t - 3_600_000);
+$ohneQuelle = $pp('p6', 'GSG66', '6', null, $t - 3_600_000);
+$frisch = $pp('p5', 'GSG55', '8', 'AeroACARS/3.3.4', $t - 60_000);
+$ohneStart = $pp('p4', 'GSG44', '9', 'AeroACARS/3.3.4', null);
+$anderesRufz = $pp('p3', 'ITY9999', '7', 'AeroACARS/3.3.4', $t - 3_600_000); // Pilot 7 fliegt live als ITY 4532
+$st = function (array $z, string $id) { foreach ($z['fluege'] as $f) { if ($f['id'] === $id) { return $f['status']; } } return 'fehlt'; };
+$zl = N::zusammenfuehren([$liveFlug], [$pirep, $aaPirep, $aaManuell, $stratos, $ohneQuelle, $frisch, $ohneStart, $anderesRufz], $ab);
+pruefe('Leiche: AeroACARS-PIREP ohne live-Flug → offline, bleibt sichtbar', $st($zl, 'phpvms/p9') === 'offline', $st($zl, 'phpvms/p9'));
+pruefe('Leiche: auch AeroACARS „(manual)“ → offline', $st($zl, 'phpvms/p8') === 'offline');
+pruefe('Leiche: fremdes ACARS (Stratos) bleibt online', $st($zl, 'phpvms/p7') === 'online');
+pruefe('Leiche: PIREP ohne Quelle bleibt online', $st($zl, 'phpvms/p6') === 'online');
+pruefe('Leiche: Flug juenger als die Karenz bleibt online', $st($zl, 'phpvms/p5') === 'online');
+pruefe('Leiche: ohne Startzeit bleibt online', $st($zl, 'phpvms/p4') === 'online');
+pruefe('Leiche: Pilot fliegt live unter anderem Rufzeichen → nicht offline', $st($zl, 'phpvms/p3') === 'online');
+pruefe('Leiche: zugeordneter Flug bleibt online (live-Eintrag)', $zl['zugeordnet'] === 1 && $st($zl, 'GSG/7') === 'online', $zl['zugeordnet']);
+pruefe('Leiche: niemand auf live → AeroACARS offline', $st(N::zusammenfuehren([], [$aaPirep], $ab), 'phpvms/p9') === 'offline');
+pruefe('Leiche: Schalter aus / live nicht erreichbar (null) → nichts markiert', $st(N::zusammenfuehren([], [$aaPirep]), 'phpvms/p9') === 'online'
+    && $st(N::zusammenfuehren([], [$aaPirep], null), 'phpvms/p9') === 'online');
+$std = N::zusammenfuehren([$liveFlug], [$pirep, $aaPirep]);
+pruefe('Leiche: ohne Schalter feste Werte (GSG/7 online, MPH2 online, 1 zugeordnet)', array_column($std['fluege'], 'status', 'id') === ['GSG/7' => 'online', 'phpvms/p9' => 'online'] && $std['zugeordnet'] === 1, array_column($std['fluege'], 'status', 'id'));
+pruefe('istAeroacars', N::istAeroacars('AeroACARS/3.3.4') && N::istAeroacars(' aeroacars') && !N::istAeroacars('Stratos') && !N::istAeroacars(null) && !N::istAeroacars('PaxStudio'));
+
 // Logo nur fuer Kennungen, die es in airlines gibt; danach muss eine Ziffer folgen
 $logos = ['DLH' => '/l/dlh.svg', 'BA' => '/l/ba.svg', 'BAW' => '/l/baw.svg'];
 pruefe('Logo: DLH400', N::logoFuerRufzeichen('DLH400', $logos) === '/l/dlh.svg');
@@ -218,6 +247,14 @@ pruefe('SC Beide: Partner-Live-Eintrag und Spurtraeger weg, Gastgeber von live, 
     array_column($zb['fluege'], 'id') === ['GSG/1', 'GSG/55'], array_column($zb['fluege'], 'id'));
 pruefe('SC Beide: Kennzeichen geht auf den Live-Gastgeber ueber', ($zb['fluege'][0]['shared_cockpit'] ?? null) === ['rolle_gastgeber' => 'PF', 'partner_name' => 'Peter M.'], $zb['fluege'][0]);
 pruefe('SC Beide: zugeordnet zaehlt Gastgeber und ausgeblendeten Partner', $zb['zugeordnet'] === 2, $zb['zugeordnet']);
+$scAA = fn (array $f) => array_merge($f, ['acars' => 'AeroACARS/3.3.4', 'started_at' => 1]);
+$zbo = N::zusammenfuehren([$liveGast, $livePartner, $liveFremd], array_map($scAA, $mit), PHP_INT_MAX);
+pruefe('SC Beide mit Offline-Schalter: gleiche Fluege, keiner offline', array_column($zbo['fluege'], 'id') === ['GSG/1', 'GSG/55']
+    && !in_array('offline', array_column($zbo['fluege'], 'status'), true), $zbo['fluege']);
+$tote = N::crewsAnwenden([$gast, $spur], [$tot]);
+$zbt = N::zusammenfuehren([$liveGast], array_map($scAA, $tote), PHP_INT_MAX);
+pruefe('SC Beide mit Offline-Schalter: Partner ohne live-Flug, Gastgeber fliegt live → Spurtraeger weg, nichts offline',
+    !in_array('offline', array_column($zbt['fluege'], 'status'), true), array_column($zbt['fluege'], 'status'));
 pruefe('SC Beide: ohne Zusammenlegung (eingefroren) bleiben beide Live-Fluege', array_column(N::zusammenfuehren([$liveGast, $livePartner],
     N::crewsAnwenden([$gast, $spur], [$tot]))['fluege'], 'id') === ['GSG/1', 'GSG/7']);
 pruefe('SC Beide: ohne Live-Treffer faellt der Spurtraeger trotzdem weg', array_column(N::zusammenfuehren([], $mit)['fluege'], 'id') === ['phpvms/GASTp1']);
