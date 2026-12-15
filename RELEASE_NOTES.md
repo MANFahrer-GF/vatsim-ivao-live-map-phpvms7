@@ -15,7 +15,7 @@ Release date: 2026-12-15
 
 ### Added
 
-* **Detailed view (new option, off by default).** Only with the flights list below the map. Large rows with big airline logos and a second line (airline, airport names, registration, vertical speed, Mach, simulator). Planned flights also show aircraft, distance, flight time and arrival. Above the table a wide flight panel always shows every live value without a click: the selected flight, else your own, else a running one. That flight is also highlighted in the table.
+* **Detailed view (new option, off by default).** Only with the flights list below the map. Large rows with big airline logos and a second line (airline, airport names, registration, vertical speed, Mach, simulator). Planned flights also show aircraft, distance, flight time and arrival. Above the table a wide flight panel always shows every live value without a click: the selected flight, else your own, else a running one. That flight is also highlighted in the table. The aircraft is shown by its full name ("Concorde" instead of CONC).
 
 ### Update from 5.x (FTP, no SSH)
 
@@ -39,7 +39,7 @@ Install ZIP attached: `LiveMap-full-package-v5.4.0.zip`.
 
 ### Neu
 
-* **Ausführliche Ansicht (neuer Schalter „Detailed view“, Standard aus).** Nur mit der Flugliste unter der Karte. Große Zeilen mit großen Airline-Logos und einer zweiten Zeile (Airline, Flughafennamen, Kennzeichen, Steigrate, Mach, Simulator). Geplante Flüge zeigen zusätzlich Flugzeug, Strecke, Flugzeit und Ankunft. Über der Tabelle zeigt eine breite Flugkachel ohne Klick immer alle Live-Werte: den gewählten Flug, sonst den eigenen, sonst einen laufenden. Dieser Flug ist auch in der Tabelle markiert.
+* **Ausführliche Ansicht (neuer Schalter „Detailed view“, Standard aus).** Nur mit der Flugliste unter der Karte. Große Zeilen mit großen Airline-Logos und einer zweiten Zeile (Airline, Flughafennamen, Kennzeichen, Steigrate, Mach, Simulator). Geplante Flüge zeigen zusätzlich Flugzeug, Strecke, Flugzeit und Ankunft. Über der Tabelle zeigt eine breite Flugkachel ohne Klick immer alle Live-Werte: den gewählten Flug, sonst den eigenen, sonst einen laufenden. Dieser Flug ist auch in der Tabelle markiert. Das Flugzeug steht mit vollem Namen da („Concorde“ statt CONC).
 
 ### Update von 5.x (FTP, ohne SSH)
 

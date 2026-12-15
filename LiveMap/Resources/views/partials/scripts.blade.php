@@ -1000,6 +1000,7 @@
                 }
             @endphp
             var AIRLINE_NAMEN = @json((object) $airlineNamen);
+            var FLUGZEUG_NAMEN = @json((object) ($lmAusfuehrlich ? \Modules\LiveMap\Support\Flugzeugtypen::NAMEN : []));
             var logosReady = Promise.resolve();
 
             var VA_USER_BIDS = (function() {
@@ -1815,6 +1816,11 @@
                     var b = '<b>' + lmEsc(text) + '</b>';
                     return gross ? '<span class="lm3-fn">' + b + zweit(airlineName(cs)) + '</span>' : b;
                 }
+                // „Concorde“ statt CONC; ohne Eintrag bleibt das Kuerzel
+                function flugzeugName(icao) {
+                    return Object.prototype.hasOwnProperty.call(FLUGZEUG_NAMEN, icao || '') ? FLUGZEUG_NAMEN[icao] : (icao || '');
+                }
+                function typHinweis(icao) { var n = gross ? flugzeugName(icao) : ''; return n && n !== icao ? ' title="' + lmEsc(n) + '"' : ''; }
                 function altersText(f) {
                     if (!f.last_seen) return '';
                     return LM_SPRACHE === 'de' ? 'vor ' + LM3.ageString(f.last_seen) : LM3.ageString(f.last_seen) + ' ago';
@@ -2023,7 +2029,7 @@
                     b.innerHTML =
                         '<span class="lm3-flug">' + logoHtml(logoFuer(f), '', f.callsign) + rufzeichen(f.callsign || (LM_T.pilot + ' ' + f.pilot), f.callsign) + '</span>' +
                         '<span>' + lmEsc(f.dep || '?') + ' <span class="lm3-pfeil">›</span> ' + lmEsc(f.arr || '?') + zweit(ortsnamen(f)) + '</span>' +
-                        '<span class="lm3-sp-typ">' + lmEsc(f.aircraft_icao || '') + zweit(f.registration) + '</span>' +
+                        '<span class="lm3-sp-typ"' + typHinweis(f.aircraft_icao) + '>' + lmEsc(f.aircraft_icao || '') + zweit(f.registration) + '</span>' +
                         '<span class="lm3-sp-alt">' + lmEsc(LM3.hoeheText(pos.alt_ft, LM_SPRACHE)) + zweit(pos.vs_fpm != null && Math.abs(pos.vs_fpm) >= 100 ? LM3.vsText(pos.vs_fpm) + ' fpm' : '') + '</span>' +
                         '<span class="lm3-sp-gs">' + (pos.gs_kt != null ? Math.round(pos.gs_kt) + (gross ? ' kt' : '') : '') + zweit(pos.mach > 0.4 ? 'Mach ' + Number(pos.mach).toFixed(2) : (pos.ias_kt != null ? 'IAS ' + Math.round(pos.ias_kt) : '')) + '</span>' +
                         // Rest-Strecke und Fortschritt (Balken = geflogener Anteil)
@@ -2046,7 +2052,7 @@
                     d.innerHTML =
                         '<span class="lm3-flug">' + logoHtml(logoFuer(g), '', g.callsign) + rufzeichen(g.callsign || '—', g.callsign) + '</span>' +
                         '<span>' + lmEsc(g.dep || '?') + ' <span class="lm3-pfeil">›</span> ' + lmEsc(g.arr || '?') + zweit([g.depName, g.arrName].filter(Boolean).join(' – ')) + '</span>' +
-                        (gross ? '<span class="lm3-sp-typ">' + lmEsc(g.typ) + zweit(g.reg) + '</span>' +
+                        (gross ? '<span class="lm3-sp-typ"' + typHinweis(g.typ) + '>' + lmEsc(g.typ) + zweit(g.reg) + '</span>' +
                             '<span class="lm3-sp-weit">' + (g.nm ? lmEsc(LM3.zahl(g.nm, LM_SPRACHE)) + ' nm' : '') + zweit(g.minuten ? Math.floor(g.minuten / 60) + ':' + ('0' + g.minuten % 60).slice(-2) + ' h' : '') + '</span>' : '') +
                         '<span class="lm3-sp-zeit">' + lmEsc(g.zeit || '') + '</span>' +
                         (gross ? '<span class="lm3-sp-an">' + lmEsc(g.an) + '</span>' : '') +
@@ -2265,7 +2271,9 @@
                         '<header class="lm3-k-kopf">' +
                           (logoUrl ? '<span class="lm3-k-logo"><img src="' + lmEsc(logoUrl) + '" alt="" onerror="this.parentNode.remove()"></span>' : '') +
                           '<div class="lm3-k-wer"><b>' + lmEsc(f.callsign || (LM_T.pilot + ' ' + f.pilot)) + '</b><span>' +
-                            lmEsc([airlineName(f.callsign), f.aircraft_icao, f.registration].filter(Boolean).join(' · ')) + '</span></div>' +
+                            lmEsc(airlineName(f.callsign)) + '</span></div>' +
+                          (f.aircraft_icao || f.registration ? '<div class="lm3-k-wer lm3-k-pilot"><b>' + lmEsc(flugzeugName(f.aircraft_icao) || f.registration) + '</b><span>' +
+                            lmEsc([f.aircraft_icao, f.registration].filter(function (x) { return x && x !== (flugzeugName(f.aircraft_icao) || f.registration); }).join(' · ')) + '</span></div>' : '') +
                           '<div class="lm3-k-wer lm3-k-pilot"><b>' + lmEsc(f.pilot_name || '') + '</b><span>' +
                             lmEsc([LM3.sharedCockpitText(f.shared_cockpit, LM_SPRACHE), womit(f)].filter(Boolean).join(' · ')) + '</span></div>' +
                           '<div class="lm3-k-rechts"><span class="lm3-pille">' + lmEsc(f.status === 'offline' ? LM_T.offline : LM3.phaseLabel(phase)) + '</span>' +

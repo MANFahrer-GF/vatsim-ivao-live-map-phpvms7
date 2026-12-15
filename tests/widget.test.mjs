@@ -552,7 +552,7 @@ function zweitHelfer(gross) {
   const a = skript.indexOf('function zweit(text) {'), e = skript.indexOf('function altersText(f) {', a);
   const ende = skript.indexOf('\n                }', e) + 18;
   assert.ok(a > 0 && e > a, 'zweit/altersText nicht gefunden');
-  return 'var gross = ' + gross + '; var AIRLINE_NAMEN = { GSG: "Sky <Group>" };' + skript.slice(a, ende);
+  return 'var gross = ' + gross + '; var AIRLINE_NAMEN = { GSG: "Sky <Group>" }; var FLUGZEUG_NAMEN = { CONC: "Concorde" };' + skript.slice(a, ende);
 }
 
 test('Tafelzeile: echte zeileAktiv liefert die Zellen in Kopf-Reihenfolge, ETA nach Regel', () => {
@@ -650,6 +650,14 @@ test('Ausfuehrliche Ansicht: der Flug in der Kachel ist in der Tafel markiert wi
   assert.deepEqual(rendere({}, null), [false, true], 'eigener Flug ohne Klick');
   assert.deepEqual(rendere({}, 'a'), [true, false], 'Auswahl geht vor');
   assert.deepEqual(rendere(null, null), [false, false], 'kompakt ohne Klick nichts markiert');
+});
+
+test('Flugzeugname: lesbar, sonst das Kuerzel, nie ein Objektfeld; Hinweis nur ausfuehrlich', () => {
+  const esc = skript.slice(skript.indexOf('function lmEsc(s) {'), skript.indexOf('function lmKurzname('));
+  const lade = (gross) => { const c = { LM3 }; vm.runInNewContext(esc + zweitHelfer(gross) + '; this.n = flugzeugName; this.t = typHinweis;', c); return c; };
+  const g = lade(true);
+  assert.deepEqual(['CONC', 'XY12', null, 'toString'].map(g.n), ['Concorde', 'XY12', '', 'toString']);
+  assert.equal(g.t('CONC'), ' title="Concorde"'); assert.equal(g.t('XY12'), ''); assert.equal(lade(false).t('CONC'), '');
 });
 
 test('Kompakt: Rufzeichen-Zelle genau wie vor 5.4 (ohne Huelle, sonst kuerzt sie nicht)', () => {
