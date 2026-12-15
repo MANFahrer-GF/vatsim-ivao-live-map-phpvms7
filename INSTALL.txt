@@ -1,9 +1,16 @@
-LiveMap v5.3.1 - Install Package
+LiveMap v5.4.0 - Install Package
 ================================
 
 Contents:
   LiveMap/                     -> phpVMS module (copy to <phpvms-root>/modules/LiveMap/)
   live_map.blade.php           -> theme file (one line, copy into each theme in use)
+
+Changed in v5.4.0:
+- Weather layers (clouds, wind, temperature, pressure, combined) load again
+  on servers that limit requests; tiles are cached even without a phpVMS
+  cache; no layer switches itself off for good.
+- New option Admin -> LiveMap -> "Detailed view" (off by default): large
+  rows below the map and a flight panel that always shows all live values.
 
 Changed in v5.3.1:
 

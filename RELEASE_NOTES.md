@@ -1,49 +1,51 @@
-## v5.3.1 - Lost flights as offline (option)
+## v5.4.0 - Weather layers repaired, detailed view (option)
 
-Release date: 2026-12-13
+Release date: 2026-12-15
 
 ---
 
 ## English
 
+### Fixed
+
+* **Clouds, wind, temperature, pressure and “combined” load again.** The map requested all tiles at once. If your web server limits requests, some were rejected, and after three errors the layer switched itself off (“layer unavailable (tile errors)”). The map now loads a few tiles at a time, needs about a third of the requests, waits when throttled and fetches the rest. No layer switches itself off for good any more.
+* **Weather tiles are really cached now**, also when the phpVMS cache is switched off. While OpenWeatherMap does not answer, a tile up to 3 hours old helps out.
+* **No wrong layer any more.** When pressure failed, the map silently showed precipitation or clouds. A rejected key is now reported as a rejected key.
+* “Combined” switches off on the second click. Weather is drawn below aircraft and ATC.
+
 ### Added
 
-* **Mark lost flights as offline (new option, off by default).** Only with the data source *both*. When an AeroACARS pilot's client stops sending live data (for example after a crash or a lost connection), the running PIREP stays on the map so the pilot can rejoin where they left off, but it is now shown as offline (grey, at the end of the board) instead of live.
-* **Never marked:** flights from other ACARS, flights in their first 3 minutes, pilots who fly on AeroACARS Live under another callsign, Shared Cockpit crew reports while the host flies live, and nothing at all while AeroACARS Live does not answer.
-* **Leave it off** if your pilots do not stream to AeroACARS Live. With the option off no flights are additionally marked offline.
+* **Detailed view (new option, off by default).** Only with the flights list below the map. Large rows with big airline logos and a second line (airline, airport names, registration, vertical speed, Mach, simulator). Planned flights also show aircraft, distance, flight time and arrival. Above the table a wide flight panel always shows every live value without a click: the selected flight, else your own, else a running one.
 
-### Changed
-
-* **Board shows “offline” instead of the last phase** for every offline flight, also for flights AeroACARS Live itself reports as offline.
-
-### Update from 5.3.0 or 5.2.x (FTP, no SSH)
+### Update from 5.x (FTP, no SSH)
 
 1. Upload the new `LiveMap/` as `<phpvms>/modules/LiveMap_new/`, rename the old `modules/LiveMap` to `LiveMap_old`, then `LiveMap_new` to `LiveMap`.
 2. The theme file `live_map.blade.php` stays as it is.
 3. Admin → Maintenance → *Clear all caches*.
-4. Optional: Admin → LiveMap → *Mark lost flights as offline*.
+4. Optional: Admin → LiveMap → *Detailed view*.
 
-Install ZIP attached: `LiveMap-full-package-v5.3.1.zip`.
+Install ZIP attached: `LiveMap-full-package-v5.4.0.zip`.
 
 ---
 
 ## Deutsch
 
+### Behoben
+
+* **Wolken, Wind, Temperatur, Luftdruck und „Kombiniert“ laden wieder.** Die Karte forderte alle Kacheln auf einmal an. Begrenzt euer Webserver die Anfragen, wurde ein Teil abgewiesen, und nach drei Fehlern schaltete sich die Ebene ab („layer unavailable (tile errors)“). Jetzt lädt die Karte wenige Kacheln gleichzeitig, braucht rund ein Drittel der Abrufe, wartet bei einer Bremse und holt den Rest nach. Keine Ebene schaltet sich mehr dauerhaft ab.
+* **Wetterkacheln werden jetzt wirklich zwischengespeichert**, auch bei abgeschaltetem phpVMS-Cache. Antwortet OpenWeatherMap nicht, hilft eine bis zu 3 Stunden alte Kachel aus.
+* **Keine falsche Ebene mehr.** Schlug Luftdruck fehl, zeigte die Karte still Niederschlag oder Wolken. Ein abgelehnter Schlüssel wird jetzt auch so gemeldet.
+* „Kombiniert“ schaltet beim zweiten Klick wieder aus. Das Wetter liegt unter Flugzeugen und Lotsen.
+
 ### Neu
 
-* **Abgerissene Flüge als offline zeigen (neuer Schalter, Standard aus).** Nur mit der Datenquelle *beide*. Sendet der AeroACARS-Client eines Piloten keine Live-Daten mehr (etwa nach einem Absturz oder Verbindungsabbruch), bleibt der laufende PIREP auf der Karte, damit der Pilot an der Stelle wieder einsteigen kann. Er wird jetzt aber als offline gezeigt (grau, am Ende der Tafel) statt als live.
-* **Nie markiert werden:** Flüge mit anderen ACARS, Flüge in ihren ersten 3 Minuten, Piloten, die auf AeroACARS Live unter einem anderen Rufzeichen fliegen, Crew-Berichte im Shared Cockpit, solange der Gastgeber live fliegt, und gar nichts, solange AeroACARS Live nicht antwortet.
-* **Ausgeschaltet lassen**, wenn eure Piloten nicht an AeroACARS Live senden. Mit ausgeschaltetem Schalter werden keine Flüge zusätzlich als offline markiert.
+* **Ausführliche Ansicht (neuer Schalter „Detailed view“, Standard aus).** Nur mit der Flugliste unter der Karte. Große Zeilen mit großen Airline-Logos und einer zweiten Zeile (Airline, Flughafennamen, Kennzeichen, Steigrate, Mach, Simulator). Geplante Flüge zeigen zusätzlich Flugzeug, Strecke, Flugzeit und Ankunft. Über der Tabelle zeigt eine breite Flugkachel ohne Klick immer alle Live-Werte: den gewählten Flug, sonst den eigenen, sonst einen laufenden.
 
-### Geändert
-
-* **Die Tafel zeigt „offline“ statt der letzten Phase** bei jedem Offline-Flug, auch bei Flügen, die AeroACARS Live selbst als offline meldet.
-
-### Aktualisieren von 5.3.0 oder 5.2.x (FTP, ohne SSH)
+### Update von 5.x (FTP, ohne SSH)
 
 1. Das neue `LiveMap/` als `<phpvms>/modules/LiveMap_new/` hochladen, das alte `modules/LiveMap` in `LiveMap_old` umbenennen, dann `LiveMap_new` in `LiveMap`.
 2. Die Theme-Datei `live_map.blade.php` bleibt, wie sie ist.
 3. Admin → Maintenance → *Clear all caches*.
-4. Nach Wunsch: Admin → LiveMap → *Mark lost flights as offline* einschalten.
+4. Nach Wunsch: Admin → LiveMap → *Detailed view*.
 
-Installations-ZIP im Anhang: `LiveMap-full-package-v5.3.1.zip`.
+Installations-ZIP im Anhang: `LiveMap-full-package-v5.4.0.zip`.

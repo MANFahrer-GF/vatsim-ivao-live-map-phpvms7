@@ -83,7 +83,7 @@
         }
         function ageString(ts, jetzt) {
             var sec = Math.round(((jetzt == null ? Date.now() : jetzt) - ts) / 1000);
-            if (sec < 60) return sec + 's';
+            if (sec < 60) return Math.max(0, sec) + 's';   // Serveruhr geht manchmal minimal vor
             if (sec < 3600) return Math.round(sec / 60) + 'm';
             return Math.round(sec / 3600) + 'h';
         }
@@ -454,7 +454,96 @@
             return Math.max(soll, abstand - gerueckt);
         }
 
+        // ── Wetterkacheln laden ──
+        // Eine Warteschlange fuer alle Ebenen. Viele Seiten bremsen schnelle Abrufe (429:
+        // nginx, Hoster, Cloudflare, der freie Tarif von OpenWeatherMap). Dann warten alle
+        // zusammen und es geht mit einem Abruf weiter, statt Ebenen abzuschalten.
+        // hole(url, signal) → Promise<{status, grund, nochmalIn, blob()}>
+        function wetterLader(hole, melde, zeit) {
+            zeit = zeit || { jetzt: function () { return Date.now(); }, nach: function (f, ms) { return setTimeout(f, ms); } };
+            var schlange = [], laufend = 0, breite = 4, HOECHSTENS = 4, VERSUCHE = 6;
+            var bis = 0, serie = 0, wecker = false;
+            function pumpe() {
+                var rest = bis - zeit.jetzt();
+                if (rest > 0) {
+                    if (!wecker && schlange.length) { wecker = true; zeit.nach(function () { wecker = false; pumpe(); }, rest); }
+                    return;
+                }
+                while (laufend < breite && schlange.length) starte(schlange.shift());
+            }
+            function fertig(a, fehler, blob) { if (!a.weg) { a.weg = true; a.fertig(fehler, blob); } melde(); }
+            function nochmal(a, ms, alle) {
+                if (a.weg) return;
+                if (++a.versuche >= VERSUCHE) { fertig(a, 'last'); return; }
+                if (alle) { schlange.unshift(a); return; }
+                zeit.nach(function () { if (!a.weg) { schlange.push(a); pumpe(); } }, ms);
+            }
+            function starte(a) {
+                if (a.weg) return;
+                laufend++;
+                var ab = typeof AbortController === 'function' ? new AbortController() : null;
+                a.stopp = function () { if (ab) ab.abort(); };
+                Promise.resolve().then(function () { return hole(a.url, ab ? ab.signal : undefined); }).then(function (r) {
+                    if (r.status === 200) return Promise.resolve(r.blob()).then(function (b) { return { blob: b }; });
+                    return r;
+                }).catch(function () { return { status: 0 }; }).then(function (r) {
+                    laufend--;
+                    if (a.weg) { pumpe(); return; }
+                    if (r.blob && !r.status) {
+                        serie = 0; breite = Math.min(HOECHSTENS, breite + 1);
+                        fertig(a, null, r.blob);
+                    } else if (r.status === 401 || r.status === 403 || /^api-key/.test(r.grund || '')) {
+                        fertig(a, 'schluessel');
+                    } else if (r.status === 429) {
+                        // Antworten desselben Schwalls zaehlen nur einmal
+                        if (bis <= zeit.jetzt()) {
+                            bis = zeit.jetzt() + Math.max((r.nochmalIn || 0) * 1000, Math.min(20000, 1500 * Math.pow(2, serie)));
+                            serie++;
+                        }
+                        breite = 1;
+                        nochmal(a, 0, true);
+                    } else if (r.status >= 400 && r.status < 500) {
+                        fertig(a, 'fehlt');
+                    } else {
+                        nochmal(a, Math.max((r.nochmalIn || 0) * 1000, 2000 * Math.pow(2, a.versuche)), false);
+                    }
+                    melde();
+                    pumpe();
+                });
+            }
+            return {
+                lade: function (url, fertigRuf) {
+                    var a = { url: url, fertig: fertigRuf, versuche: 0, weg: false };
+                    schlange.push(a); pumpe();
+                    return function () {
+                        if (a.weg) return;
+                        a.weg = true;
+                        schlange = schlange.filter(function (x) { return x !== a; });
+                        if (a.stopp) a.stopp();
+                    };
+                },
+                wartet: function () { return bis > zeit.jetzt() && schlange.length > 0; }
+            };
+        }
+        // Deckkraft einer OpenWeatherMap-Kachel anheben: sie kommen sehr blass
+        // (gemessen 15.12.2026: Niederschlag hoechstens 26 %, Temperatur 30 %).
+        function hebeDeckkraft(daten, faktor, hoechstens) {
+            for (var i = 3; i < daten.length; i += 4) daten[i] = Math.min(hoechstens * 255, daten[i] * faktor);
+            return daten;
+        }
+
+        // Eigener Flug: AeroACARS Live nennt die Nutzer-ID. Die Quelle phpVMS nennt nur den
+        // Kurznamen („Max S.“); der zaehlt nur, wenn er genau einmal vorkommt.
+        function eigenerFlug(fluege, id, name) {
+            var perId = id ? fluege.filter(function (f) { return String(f.pilot) === String(id); })[0] : null;
+            if (perId || !name) return perId || null;
+            var perName = fluege.filter(function (f) { return f.pilot_name === name && !/^\d+$/.test(String(f.pilot)); });
+            return perName.length === 1 ? perName[0] : null;
+        }
+
         wurzel.LM3 = {
+            eigenerFlug: eigenerFlug,
+            wetterLader: wetterLader, hebeDeckkraft: hebeDeckkraft,
             kartenHoehe: kartenHoehe, lueckenAusgleich: lueckenAusgleich, wirksamerAusgleich: wirksamerAusgleich,
             PHASE_COLOR: PHASE_COLOR, PHASE_LIST: PHASE_LIST, PHASE_LABEL: PHASE_LABEL,
             phaseColor: phaseColor, phaseLabel: phaseLabel, phaseForDisplay: phaseForDisplay,
@@ -500,23 +589,21 @@
                 var opacitySlider = document.getElementById("weatherOpacity");
                 var weatherDisabled = false;
 
-                function upsertWeatherNote(message, color) {
+                var DE = weatherCfg.sprache === 'de';
+                function txt(de, en) { return DE ? de : en; }
+
+                function upsertWeatherNote(message) {
                     var weatherContent = document.getElementById('weather-content');
                     if (!weatherContent) return;
                     var note = document.getElementById('weather-unavailable-note');
                     if (!note) {
                         note = document.createElement('div');
                         note.id = 'weather-unavailable-note';
-                        note.style.cssText = 'margin-top:8px;font-size:11px;text-align:center';
+                        note.setAttribute('role', 'status');
                         weatherContent.appendChild(note);
                     }
-                    note.style.color = color || '#777';
-                    note.textContent = message;
-                }
-
-                function setWeatherWarning(message) {
-                    if (weatherDisabled) return;
-                    upsertWeatherNote(message, '#8a6d3b');
+                    note.hidden = !message;
+                    note.textContent = message || '';
                 }
 
                 function setWeatherUnavailable(message) {
@@ -537,7 +624,7 @@
                     var sliderWrap = document.querySelector('.weather-slider-wrapper');
                     if (sliderWrap) sliderWrap.style.display = 'none';
 
-                    upsertWeatherNote(message, '#777');
+                    upsertWeatherNote(message);
                 }
 
                 if (btnDarkMap && mapDiv) {
@@ -562,27 +649,28 @@
                 // round-trip to the proxy for a blank SVG and stall the page.
                 if (!weatherAvailable) {
                     console.info('[LiveMap] Weather disabled (no OWM key configured); skipping overlays');
-                    setWeatherUnavailable('Weather layers unavailable (no API key configured)');
+                    setWeatherUnavailable(txt('Wetter nicht verfügbar (kein API-Schlüssel hinterlegt)', 'Weather layers unavailable (no API key configured)'));
                     return;
                 }
 
                 if (weatherProxyEnabled) {
                     if (!weatherProxyBaseUrl) {
                         console.warn('[LiveMap] Weather proxy URL missing; skipping overlays');
-                        setWeatherUnavailable('Weather layers unavailable (proxy not configured)');
+                        setWeatherUnavailable(txt('Wetter nicht verfügbar (Proxy nicht eingerichtet)', 'Weather layers unavailable (proxy not configured)'));
                         return;
                     }
                 } else {
                     if (!OWM_API_KEY || OWM_API_KEY === "YOUR_OPENWEATHERMAP_API_KEY_HERE" || OWM_API_KEY === "Enter your key here") {
                         console.warn('[LiveMap] OWM API key not set; skipping overlays');
-                        setWeatherUnavailable('Weather layers unavailable (missing API key)');
+                        setWeatherUnavailable(txt('Wetter nicht verfügbar (API-Schlüssel fehlt)', 'Weather layers unavailable (missing API key)'));
                         return;
                     }
                 }
 
                 var weatherPane = map.getPane('weatherPane');
                 if (!weatherPane) { map.createPane('weatherPane'); weatherPane = map.getPane('weatherPane'); }
-                weatherPane.style.zIndex = 650;
+                // Ueber der Grundkarte (200), unter Sektoren (400), Lotsen und Flugzeugen (600)
+                weatherPane.style.zIndex = 350;
                 weatherPane.style.pointerEvents = 'none';
 
                 function weatherTileUrl(layerName) {
@@ -592,120 +680,96 @@
                     return "https://tile.openweathermap.org/map/" + layerName + "/{z}/{x}/{y}.png?appid=" + encodeURIComponent(OWM_API_KEY);
                 }
 
-                var cloudsLayer = L.tileLayer(weatherTileUrl("clouds_new"), { opacity:1, pane:'weatherPane', className:'owm-clouds-layer', attribution:"Clouds © OpenWeatherMap" });
-                var precipLayer = L.tileLayer(weatherTileUrl("precipitation_new"), { opacity:1, pane:'weatherPane', className:'owm-precip-layer', attribution:"Precipitation © OpenWeatherMap" });
-                var stormsLayerCandidates = ["pressure_new", "precipitation_new", "clouds_new"];
-                var stormsLayerCandidateIndex = 0;
-                var stormsLayerName = stormsLayerCandidates[stormsLayerCandidateIndex];
-                var stormsLayer = L.tileLayer(weatherTileUrl(stormsLayerName), { opacity:1, pane:'weatherPane', className:'owm-thunder-layer owm-storms-layer', attribution:"Pressure © OpenWeatherMap" });
-                var windLayer   = L.tileLayer(weatherTileUrl("wind_new"), { opacity:1, pane:'weatherPane', className:'owm-wind-layer', attribution:"Wind © OpenWeatherMap" });
-                var tempLayer   = L.tileLayer(weatherTileUrl("temp_new"), { opacity:1, pane:'weatherPane', className:'owm-temp-layer', attribution:"Temperature © OpenWeatherMap" });
-
                 if (!btnClouds || !btnRadar) return;
+
+                var lader = LM3.wetterLader(function (url, signal) {
+                    return fetch(url, { signal: signal, credentials: weatherProxyEnabled ? 'same-origin' : 'omit' }).then(function (r) {
+                        return { status: r.status, grund: r.headers.get('X-LiveMap-Reason'), nochmalIn: parseInt(r.headers.get('Retry-After'), 10) || 0, blob: function () { return r.blob(); } };
+                    });
+                }, function () { zeigeStand(); });
+
+                // Wetter ist grob: 512er-Felder brauchen ein Viertel der Abrufe.
+                // Feiner als Kachelstufe 7 liefert OpenWeatherMap nichts Neues.
+                var WetterEbene = L.GridLayer.extend({
+                    options: { tileSize: 512, minNativeZoom: 1, maxNativeZoom: 8, pane: 'weatherPane', attribution: '&copy; OpenWeatherMap' },
+                    initialize: function (name, staerke, hoechstens, options) {
+                        this._lmName = name; this._lmStaerke = staerke; this._lmHoechstens = hoechstens;
+                        L.setOptions(this, options);
+                        this._lmOffen = 0; this._lmFehler = {};
+                        this.on('tileunload', function (e) { if (e.tile._lmAbbruch) e.tile._lmAbbruch(); });
+                    },
+                    createTile: function (ort, fertig) {
+                        var ebene = this, feld = document.createElement('canvas');
+                        feld.width = feld.height = 256;
+                        var url = L.Util.template(weatherTileUrl(this._lmName), { z: ort.z - 1, x: ort.x, y: ort.y });
+                        ebene._lmOffen++;
+                        var zu = false, ende = function () { if (!zu) { zu = true; ebene._lmOffen--; feld._lmAbbruch = null; } };
+                        var stopp = lader.lade(url, function (fehler, blob) {
+                            if (fehler) {
+                                ende();
+                                ebene._lmFehler[fehler] = (ebene._lmFehler[fehler] || 0) + 1;
+                                fertig(fehler, feld);
+                                return;
+                            }
+                            createImageBitmap(blob).then(function (bild) {
+                                var stift = feld.getContext('2d', { willReadFrequently: true });
+                                stift.drawImage(bild, 0, 0, 256, 256);
+                                var pixel = stift.getImageData(0, 0, 256, 256);
+                                LM3.hebeDeckkraft(pixel.data, ebene._lmStaerke, ebene._lmHoechstens);
+                                stift.putImageData(pixel, 0, 0);
+                                return null;
+                            }).catch(function () { ebene._lmFehler.fehlt = (ebene._lmFehler.fehlt || 0) + 1; return 'fehlt'; })
+                              .then(function (f) { ende(); fertig(f, feld); zeigeStand(); });
+                        });
+                        feld._lmAbbruch = function () { stopp(); ende(); zeigeStand(); };
+                        return feld;
+                    }
+                });
+                var cloudsLayer = new WetterEbene('clouds_new', 1.3, 0.6, { className: 'owm-clouds-layer' });
+                var precipLayer = new WetterEbene('precipitation_new', 3.5, 0.9, { className: 'owm-precip-layer' });
+                var stormsLayer = new WetterEbene('pressure_new', 1.2, 0.5, { className: 'owm-storms-layer' });
+                var windLayer   = new WetterEbene('wind_new', 1.8, 0.8, { className: 'owm-wind-layer' });
+                var tempLayer   = new WetterEbene('temp_new', 1.6, 0.5, { className: 'owm-temp-layer' });
 
                 var allLayers = [cloudsLayer, precipLayer, stormsLayer, windLayer, tempLayer];
                 btnClouds._on = btnRadar._on = btnStorms._on = btnWind._on = btnTemp._on = false;
-                [
-                    [btnClouds, cloudsLayer, 'Clouds', true],
-                    [btnRadar, precipLayer, 'Radar', true],
-                    [btnStorms, stormsLayer, 'Pressure', true],
-                    [btnWind, windLayer, 'Wind', false],
-                    [btnTemp, tempLayer, 'Temperature', false]
-                ].forEach(function(meta){
-                    var btn = meta[0], layer = meta[1], label = meta[2], combo = meta[3];
-                    layer._lmBtn = btn;
-                    layer._lmLabel = label;
-                    layer._lmCombo = combo;
-                    layer._lmDisabled = false;
-                    layer._lmErrCount = 0;
-                });
 
-                function setAllWeatherOpacity(op) { allLayers.forEach(function(l){ if(l.setOpacity) l.setOpacity(op); }); }
+                function setAllWeatherOpacity(op) { allLayers.forEach(function(l){ l.setOpacity(op); }); }
                 function syncCombinedButtonState() {
-                    if (!btnCombined) return;
-                    var comboLayersAvailable = !cloudsLayer._lmDisabled && !precipLayer._lmDisabled && !stormsLayer._lmDisabled;
-                    if (weatherDisabled || !comboLayersAvailable) {
-                        btnCombined.disabled = true;
-                        btnCombined.classList.remove("active");
-                        btnCombined.style.opacity = "0.45";
-                        btnCombined.style.cursor = "not-allowed";
-                        btnCombined.title = "Combo unavailable (one or more combo layers failed)";
-                        return;
-                    }
-                    btnCombined.disabled = false;
-                    btnCombined.style.opacity = "";
-                    btnCombined.style.cursor = "";
-                    btnCombined.title = "Combined mode";
                     btnCombined.classList.toggle("active", !!btnClouds._on && !!btnRadar._on && !!btnStorms._on);
                 }
 
-                function disableWeatherLayerFromErrors(layer, tileErr) {
-                    if (weatherDisabled || !layer || layer._lmDisabled) return;
-                    layer._lmDisabled = true;
-
-                    try { map.removeLayer(layer); } catch (e) {}
-                    if (layer._lmOnError) layer.off('tileerror', layer._lmOnError);
-
-                    if (layer._lmBtn) {
-                        layer._lmBtn._on = false;
-                        layer._lmBtn.disabled = true;
-                        layer._lmBtn.classList.remove("active");
-                        layer._lmBtn.style.opacity = "0.45";
-                        layer._lmBtn.style.cursor = "not-allowed";
-                        layer._lmBtn.title = (layer._lmLabel || 'Weather layer') + " unavailable (tile errors)";
-                    }
-
-                    var status = tileErr && tileErr.error && tileErr.error.status
-                        ? (' (HTTP ' + tileErr.error.status + ')')
-                        : '';
-                    setWeatherWarning((layer._lmLabel || 'A weather') + ' layer unavailable (tile errors)' + status + '. Other layers remain available.');
-                    syncCombinedButtonState();
-
-                    if (allLayers.every(function(l){ return !!l._lmDisabled; })) {
-                        setWeatherUnavailable('Weather layers unavailable (all tile layers failed)' + status);
-                    }
+                // Was gerade los ist, unter den Knoepfen. Keine Ebene wird abgeschaltet:
+                // fehlt etwas, holt die Karte es nach einer Minute von selbst nach.
+                var nachholer = null;
+                function zeigeStand() {
+                    var an = allLayers.filter(function (l) { return map.hasLayer(l); });
+                    var offen = an.some(function (l) { return l._lmOffen > 0; });
+                    var hat = function (art) { return an.some(function (l) { return l._lmFehler[art]; }); };
+                    var text = '';
+                    if (hat('schluessel')) text = txt('OpenWeatherMap nimmt den API-Schlüssel nicht an. Bitte der Verwaltung melden.', 'OpenWeatherMap rejects the API key. Please tell your VA staff.');
+                    else if (offen) text = lader.wartet() ? txt('Der Server bremst gerade, das Wetter lädt gleich weiter …', 'The server is limiting requests, weather continues shortly …') : txt('Wetter wird geladen …', 'Loading weather …');
+                    else if (hat('last')) {
+                        text = txt('Der Wetterdienst antwortet gerade nicht. Neuer Versuch in einer Minute.', 'The weather service is not answering. Next try in a minute.');
+                        if (!nachholer) nachholer = setTimeout(function () {
+                            nachholer = null;
+                            allLayers.forEach(function (l) { if (l._lmFehler.last) { l._lmFehler = {}; if (map.hasLayer(l)) l.redraw(); } });
+                            zeigeStand();
+                        }, 60000);
+                    } else if (hat('fehlt')) text = txt('Für diesen Ausschnitt fehlen Wetterdaten.', 'Weather data is missing for this area.');
+                    upsertWeatherNote(text);
                 }
+                map.on('movestart', function () { allLayers.forEach(function (l) { delete l._lmFehler.fehlt; }); });
 
-                allLayers.forEach(function(layer){
-                    layer._lmOnError = function(ev) {
-                        if (weatherDisabled || layer._lmDisabled) return;
-                        if (layer === stormsLayer && stormsLayerCandidateIndex < (stormsLayerCandidates.length - 1)) {
-                            var prevName = stormsLayerName;
-                            stormsLayerCandidateIndex++;
-                            stormsLayerName = stormsLayerCandidates[stormsLayerCandidateIndex];
-                            try {
-                                stormsLayer.setUrl(weatherTileUrl(stormsLayerName), false);
-                                stormsLayer._lmErrCount = 0;
-                                console.warn('[LiveMap] Pressure/Storm proxy fallback: ' + prevName + ' -> ' + stormsLayerName);
-                                return;
-                            } catch (e) {
-                                console.warn('[LiveMap] Pressure fallback switch failed', e);
-                            }
-                        }
-                        layer._lmErrCount = (layer._lmErrCount || 0) + 1;
-                        if (layer._lmErrCount === 1) {
-                            console.warn('[LiveMap] Weather tile request failed for ' + (layer._lmLabel || 'layer'), ev && ev.error ? ev.error : ev);
-                        }
-                        if (layer._lmErrCount >= 3) {
-                            disableWeatherLayerFromErrors(layer, ev);
-                        }
-                    };
-                    layer.on('tileerror', layer._lmOnError);
-                });
-
-                function activateLayer(btn, layer) {
-                    if (weatherDisabled || !btn || !layer || btn._on || btn.disabled || layer._lmDisabled) return;
-                    layer.addTo(map);
-                    btn._on = true;
-                    btn.classList.add("active");
-                    syncCombinedButtonState();
-                }
+                function activateLayer(btn, layer) { if (!btn._on) toggleLayer(btn, layer); }
                 function toggleLayer(btn, layer) {
-                    if (weatherDisabled || !btn || !layer || btn.disabled || layer._lmDisabled) return;
-                    if (btn._on) { map.removeLayer(layer); btn.classList.remove("active"); }
-                    else { layer.addTo(map); btn.classList.add("active"); }
                     btn._on = !btn._on;
+                    btn.classList.toggle("active", btn._on);
+                    btn.setAttribute('aria-pressed', btn._on ? 'true' : 'false');
+                    layer._lmFehler = {};
+                    if (btn._on) layer.addTo(map); else map.removeLayer(layer);
                     syncCombinedButtonState();
+                    zeigeStand();
                 }
 
                 btnClouds.addEventListener("click",   function(){ toggleLayer(btnClouds, cloudsLayer); });
@@ -713,11 +777,11 @@
                 btnStorms.addEventListener("click",   function(){ toggleLayer(btnStorms, stormsLayer); });
                 btnWind.addEventListener("click",     function(){ toggleLayer(btnWind, windLayer); });
                 btnTemp.addEventListener("click",     function(){ toggleLayer(btnTemp, tempLayer); });
+                // Kombiniert schaltet alle drei ein und beim zweiten Klick wieder aus
                 btnCombined.addEventListener("click", function(){
-                    if (weatherDisabled || btnCombined.disabled) return;
-                    activateLayer(btnClouds, cloudsLayer);
-                    activateLayer(btnRadar, precipLayer);
-                    activateLayer(btnStorms, stormsLayer);
+                    var paare = [[btnClouds, cloudsLayer], [btnRadar, precipLayer], [btnStorms, stormsLayer]];
+                    var alleAn = paare.every(function (p) { return p[0]._on; });
+                    paare.forEach(function (p) { if (alleAn) toggleLayer(p[0], p[1]); else activateLayer(p[0], p[1]); });
                 });
                 if (opacitySlider) {
                     opacitySlider.addEventListener("input", function(){ setAllWeatherOpacity(parseFloat(this.value)); });
@@ -924,15 +988,28 @@
                 }
             @endphp
             var AIRLINE_LOGOS = @json($airlineLogos);
+            @php
+                $airlineNamen = [];
+                if ($lmAusfuehrlich) {
+                    try {
+                        $airlineNamen = \App\Models\Airline::whereNotNull('icao')->pluck('name', 'icao')
+                            ->mapWithKeys(fn ($n, $i) => [strtoupper((string) $i) => (string) $n])->toArray();
+                    } catch (\Exception $e) {
+                        $airlineNamen = [];
+                    }
+                }
+            @endphp
+            var AIRLINE_NAMEN = @json((object) $airlineNamen);
             var logosReady = Promise.resolve();
 
             var VA_USER_BIDS = (function() {
                 try {
                     @php
                     $userBidsJson = \App\Models\Bid::query()
-                        ->with(['user', 'flight', 'flight.airline', 'flight.dpt_airport', 'flight.arr_airport'])
+                        ->with(array_merge(['user', 'flight', 'flight.airline', 'flight.dpt_airport', 'flight.arr_airport'],
+                            $lmAusfuehrlich && method_exists(\App\Models\Bid::class, 'aircraft') ? ['aircraft'] : []))
                         ->get()
-                        ->map(function($bid) {
+                        ->map(function($bid) use ($lmAusfuehrlich) {
                             $f = $bid->flight;
                             if (!$f) return null;
                             $bidUserName = optional($bid->user)->name;
@@ -961,6 +1038,13 @@
                                 'planned_distance' => $f->distance ? ['nmi' => $f->distance] : null,
                                 'dep_time'         => optional($f)->dpt_time,
                                 'aircraft'         => null,
+                            ] + ($lmAusfuehrlich ? [
+                                'arr_time'    => $f->arr_time,
+                                'flight_time' => (int) $f->flight_time ?: null,
+                                'distance'    => (int) round(is_object($f->distance) ? $f->distance->internal() : (float) $f->distance) ?: null,
+                                'typ'         => optional($bid->aircraft)->icao,
+                                'reg'         => optional($bid->aircraft)->registration,
+                            ] : []) + [
                                 'user'             => [
                                     'id'   => optional($bid->user)->id,
                                     'name' => $bidUserName,
@@ -1612,6 +1696,7 @@
                     schliessen: 'Schließen', stand: 'Stand', offline: 'offline', abflug: 'Abflug',
                     pilot: 'Pilot', crew: 'Crew', veraltet: 'Angezeigt wird der letzte bekannte Stand.', nochmal: 'Erneut versuchen',
                     flugzeug: 'Flugzeug', hoehe: 'Höhe', kurs: 'Kurs', fortschritt: 'Fortschritt', mehr: 'Mehr Werte',
+                    von: '{a} von {b} nm', rest: 'Rest', aufKarte: 'Auf der Karte zeigen', treibstoff: 'Treibstoff', gewicht: 'Gewicht', kennzeichen: 'Kennzeichen',
                     weitereFluege: 'weitere Flüge hier – Klick zoomt hinein',
                     fehler: {
                         phpvms: 'Die laufenden Flüge konnten nicht gelesen werden.',
@@ -1630,6 +1715,7 @@
                     schliessen: 'Close', stand: 'Stand', offline: 'offline', abflug: 'Departure',
                     pilot: 'Pilot', crew: 'Crew', veraltet: 'Showing the last known state.', nochmal: 'Try again',
                     flugzeug: 'Aircraft', hoehe: 'Altitude', kurs: 'Heading', fortschritt: 'Progress', mehr: 'More values',
+                    von: '{a} of {b} nm', rest: 'To go', aufKarte: 'Show on the map', treibstoff: 'Fuel', gewicht: 'Weight', kennzeichen: 'Registration',
                     weitereFluege: 'more flights here – click to zoom in',
                     fehler: {
                         phpvms: 'Running flights could not be read.',
@@ -1715,8 +1801,24 @@
                     detail: document.getElementById('lm3-detail'),
                     rechts: document.querySelector('#lm-root .lm3-rechts'),
                     punkt: document.getElementById('lm3-status-punkt'),
-                    folgen: document.getElementById('btnFollowFlight')
+                    folgen: document.getElementById('btnFollowFlight'),
+                    kachel: document.getElementById('lm3-kachel')
                 };
+                var gross = !!cfg.ausfuehrlich;
+                // Ausfuehrliche Ansicht: zweite, kleine Zeile in einer Tafelzelle
+                function zweit(text) { return gross && text ? '<small class="lm3-2">' + lmEsc(text) + '</small>' : ''; }
+                function airlineName(cs) {
+                    var k = (LM3.rufzeichenSchluessel(cs).match(/^[A-Z]{3}/) || [''])[0];
+                    return (k && AIRLINE_NAMEN[k]) || '';
+                }
+                function rufzeichen(text, cs) {
+                    var b = '<b>' + lmEsc(text) + '</b>';
+                    return gross ? '<span class="lm3-fn">' + b + zweit(airlineName(cs)) + '</span>' : b;
+                }
+                function altersText(f) {
+                    if (!f.last_seen) return '';
+                    return LM_SPRACHE === 'de' ? 'vor ' + LM3.ageString(f.last_seen) : LM3.ageString(f.last_seen) + ' ago';
+                }
                 if (el.wrap && !document.getElementById('lm-k1')) el.wrap.insertAdjacentHTML('afterbegin', LM_SYMBOLE);
                 function schmal() { return !!(el.wrap && el.wrap.classList.contains('lm3--schmal')); }
                 // Tafel unten (Verwaltung): feste Tabelle unter der Karte, immer offen.
@@ -1754,7 +1856,10 @@
                             dep: (b.dpt_airport && (b.dpt_airport.icao || b.dpt_airport.id)) || b.dpt_airport_id || null,
                             arr: (b.arr_airport && (b.arr_airport.icao || b.arr_airport.id)) || b.arr_airport_id || null,
                             pilot: lmKurzname(b.user && b.user.name),
-                            zeit: b.dep_time || ''
+                            zeit: b.dep_time || '',
+                            an: b.arr_time || '', typ: b.typ || '', reg: b.reg || '',
+                            nm: b.distance || null, minuten: b.flight_time || null,
+                            depName: (b.dpt_airport && b.dpt_airport.name) || '', arrName: (b.arr_airport && b.arr_airport.name) || ''
                         };
                     });
                 }
@@ -1897,6 +2002,12 @@
                     el.liste.scrollTop = scroll;
                 }
 
+                function ortsnamen(f) {
+                    if (!gross) return '';
+                    var a = zustand.flughaefen[f.dep], b = zustand.flughaefen[f.arr];
+                    return a && b && a.name && b.name ? a.name + ' – ' + b.name : '';
+                }
+                function womit(f) { return [f.sim ? LM3.formatSimLabel(f.sim) : '', f.acars].filter(Boolean).join(' · '); }
                 function zeileAktiv(f) {
                     var pos = f.pos || {};
                     var phase = LM3.phaseForDisplay(f.phase, f.shadow_segment);
@@ -1908,21 +2019,21 @@
                     b.setAttribute('role', 'listitem');
                     b.style.setProperty('--ph', LM3.phaseColor(phase));
                     b.innerHTML =
-                        '<span class="lm3-flug">' + logoHtml(logoFuer(f), '', f.callsign) + '<b>' + lmEsc(f.callsign || (LM_T.pilot + ' ' + f.pilot)) + '</b></span>' +
-                        '<span>' + lmEsc(f.dep || '?') + ' <span class="lm3-pfeil">›</span> ' + lmEsc(f.arr || '?') + '</span>' +
-                        '<span class="lm3-sp-typ">' + lmEsc(f.aircraft_icao || '') + '</span>' +
-                        '<span class="lm3-sp-alt">' + lmEsc(LM3.hoeheText(pos.alt_ft, LM_SPRACHE)) + '</span>' +
-                        '<span class="lm3-sp-gs">' + (pos.gs_kt != null ? Math.round(pos.gs_kt) : '') + '</span>' +
+                        '<span class="lm3-flug">' + logoHtml(logoFuer(f), '', f.callsign) + rufzeichen(f.callsign || (LM_T.pilot + ' ' + f.pilot), f.callsign) + '</span>' +
+                        '<span>' + lmEsc(f.dep || '?') + ' <span class="lm3-pfeil">›</span> ' + lmEsc(f.arr || '?') + zweit(ortsnamen(f)) + '</span>' +
+                        '<span class="lm3-sp-typ">' + lmEsc(f.aircraft_icao || '') + zweit(f.registration) + '</span>' +
+                        '<span class="lm3-sp-alt">' + lmEsc(LM3.hoeheText(pos.alt_ft, LM_SPRACHE)) + zweit(pos.vs_fpm != null && Math.abs(pos.vs_fpm) >= 100 ? LM3.vsText(pos.vs_fpm) + ' fpm' : '') + '</span>' +
+                        '<span class="lm3-sp-gs">' + (pos.gs_kt != null ? Math.round(pos.gs_kt) + (gross ? ' kt' : '') : '') + zweit(pos.mach > 0.4 ? 'Mach ' + Number(pos.mach).toFixed(2) : (pos.ias_kt != null ? 'IAS ' + Math.round(pos.ias_kt) : '')) + '</span>' +
                         // Rest-Strecke und Fortschritt (Balken = geflogener Anteil)
                         '<span class="lm3-sp-dist">' + (w ? '<span class="lm3-rest">' + Math.round(w.rest) + ' nm</span>' +
-                            '<i class="lm3-fort" aria-hidden="true"><i style="width:' + Math.round(w.anteil * 100) + '%"></i></i>' : '') + '</span>' +
+                            '<i class="lm3-fort" aria-hidden="true"><i style="width:' + Math.round(w.anteil * 100) + '%"></i></i>' + zweit(LM_T.von.replace('{a}', Math.round(w.geflogen)).replace('{b}', Math.round(w.gesamt))) : '') + '</span>' +
                         '<span class="lm3-sp-eta">' + lmEsc(LM3.etaFuerFlug(f, w, Date.now())) + '</span>' +
                         // offline: das Wort statt der letzten Phase, sonst sieht ein abgerissener Flug aus wie ein laufender
-                        '<span class="lm3-sp-phase"><span class="lm3-pille">' + lmEsc(f.status === 'offline' ? LM_T.offline : LM3.phaseLabel(phase)) + '</span></span>' +
+                        '<span class="lm3-sp-phase"><span class="lm3-pille">' + lmEsc(f.status === 'offline' ? LM_T.offline : LM3.phaseLabel(phase)) + '</span>' + zweit(altersText(f)) + '</span>' +
                         // Shared Cockpit: Kennzeichen hinter dem Namen; die Zelle schneidet ab, der volle Text steht im title.
                         (sc ? '<span class="lm3-sp-pilot" title="' + lmEsc([f.pilot_name, sc].filter(Boolean).join(' · ')) + '">' +
-                            lmEsc(f.pilot_name || '') + ' <span class="lm3-sc">· ' + lmEsc(sc) + '</span></span>'
-                            : '<span class="lm3-sp-pilot">' + lmEsc(f.pilot_name || '') + '</span>');
+                            lmEsc(f.pilot_name || '') + ' <span class="lm3-sc">· ' + lmEsc(sc) + '</span>' + zweit(womit(f)) + '</span>'
+                            : '<span class="lm3-sp-pilot">' + lmEsc(f.pilot_name || '') + zweit(womit(f)) + '</span>');
                     b.addEventListener('click', function () { waehle(f.id, true); });
                     return b;
                 }
@@ -1931,9 +2042,12 @@
                     d.className = 'lm3-zeile lm3-g-plan';
                     d.setAttribute('role', 'listitem');
                     d.innerHTML =
-                        '<span class="lm3-flug">' + logoHtml(logoFuer(g), '', g.callsign) + '<b>' + lmEsc(g.callsign || '—') + '</b></span>' +
-                        '<span>' + lmEsc(g.dep || '?') + ' <span class="lm3-pfeil">›</span> ' + lmEsc(g.arr || '?') + '</span>' +
+                        '<span class="lm3-flug">' + logoHtml(logoFuer(g), '', g.callsign) + rufzeichen(g.callsign || '—', g.callsign) + '</span>' +
+                        '<span>' + lmEsc(g.dep || '?') + ' <span class="lm3-pfeil">›</span> ' + lmEsc(g.arr || '?') + zweit([g.depName, g.arrName].filter(Boolean).join(' – ')) + '</span>' +
+                        (gross ? '<span class="lm3-sp-typ">' + lmEsc(g.typ) + zweit(g.reg) + '</span>' +
+                            '<span class="lm3-sp-weit">' + (g.nm ? lmEsc(LM3.zahl(g.nm, LM_SPRACHE)) + ' nm' : '') + zweit(g.minuten ? Math.floor(g.minuten / 60) + ':' + ('0' + g.minuten % 60).slice(-2) + ' h' : '') + '</span>' : '') +
                         '<span class="lm3-sp-zeit">' + lmEsc(g.zeit || '') + '</span>' +
+                        (gross ? '<span class="lm3-sp-an">' + lmEsc(g.an) + '</span>' : '') +
                         '<span class="lm3-sp-pilot">' + lmEsc(g.pilot) + '</span>';
                     return d;
                 }
@@ -2003,6 +2117,11 @@
                     // Schmal teilen sich Tafel und Detail das Blatt unten.
                     if (schmal()) { setzeTafel(false); schliesseKaesten(); }
                     zeichneListe(); zeichneMarker(); zeichneDetail();
+                    // Aus der Tafel gewaehlt und die Flugkachel liegt ausserhalb: ins Bild holen
+                    if (ausListe && el.kachel && !el.kachel.hidden) {
+                        var kr = el.kachel.getBoundingClientRect();
+                        if (kr.top < 60 || kr.top > window.innerHeight - 150) el.kachel.scrollIntoView({ block: 'center' });
+                    }
                     // Breit: neuer Flug zeigt das ganze Detail; passt ein offener Kasten
                     // nicht mehr daneben, geht der Kasten zu (nichts abgeschnitten).
                     if (!schmal() && el.detail) { el.detail.classList.remove('ist-klein'); if (!rechtsPasst()) schliesseKaesten(); }
@@ -2079,7 +2198,100 @@
                     var klasse = breit ? 'lm3-d-breit' + (typeof breit === 'string' ? ' ' + breit : '') : '';
                     return '<div' + (klasse ? ' class="' + klasse + '"' : '') + '><dt>' + lmEsc(name) + '</dt><dd>' + lmEsc(wert) + '</dd>' + (extra || '') + '</div>';
                 }
+                // Schalter und Warnungen des Flugzeugs (Fahrwerk, Klappen, AP …)
+                function systeme(pos) {
+                    var badge = function (text, an) { return '<span class="lm3-badge' + (an ? ' ist-an' : '') + '">' + lmEsc(text) + '</span>'; };
+                    var badges = '';
+                    if (pos.gear_position != null || pos.flaps_position != null) {
+                        badges = badge('Gear DN', (pos.gear_position || 0) > 0.5) +
+                            badge('Flaps ' + Math.round((pos.flaps_position || 0) * 100) + '%', (pos.flaps_position || 0) > 0) +
+                            (pos.spoilers_armed != null ? badge('SPL armed', pos.spoilers_armed === true) : '') +
+                            (pos.parking_brake != null ? badge('Park brk', pos.parking_brake === true) : '') +
+                            (pos.engines_running != null ? badge('ENG ' + pos.engines_running, pos.engines_running > 0) : '');
+                    }
+                    var ap = LM3.apFlags(pos);
+                    if (ap) badges += ap.split(' ').map(function (a) { return badge(a, true); }).join('');
+                    return badges;
+                }
+                function warnungen(pos) {
+                    return (pos.stall_warning ? '<span class="lm3-flag">⚠ STALL</span>' : '') + (pos.overspeed_warning ? '<span class="lm3-flag">⚠ OVERSPEED</span>' : '');
+                }
+                // ── Ausfuehrliche Ansicht: breite Flugkachel unter der Karte, immer offen ──
+                // Ohne Auswahl zeigt sie den eigenen Flug, sonst bleibt sie bei dem Flug, der
+                // schon drin steht, sonst der erste der Tafel. Die Karte bewegt sich dadurch nicht.
+                var kachelId = null;
+                function kachelFlug() {
+                    var da = zustand.fluege.filter(function (f) { return f.status !== 'offline'; });
+                    var f = zustand.auswahl ? findeFlug(zustand.auswahl) : null;
+                    if (!f) f = LM3.eigenerFlug(da, cfg.meineId, cfg.meinName);
+                    if (!f) f = da.filter(function (x) { return x.id === kachelId; })[0];
+                    if (!f) f = LM3.sortiereNach(da, 'phase', 'auf', weg)[0];
+                    return f || null;
+                }
+                function zeichneKachel() {
+                    if (!el.kachel) return;
+                    var f = kachelFlug();
+                    kachelId = f ? f.id : null;
+                    if (!f) { el.kachel.hidden = true; el.kachel.innerHTML = ''; return; }
+                    var pos = f.pos || {}, w = weg(f), phase = LM3.phaseForDisplay(f.phase, f.shadow_segment);
+                    var dep = zustand.flughaefen[f.dep] || {}, arr = zustand.flughaefen[f.arr] || {};
+                    var gewaehlt = zustand.auswahl === f.id, logoUrl = safeAssetUrl(logoFuer(f));
+                    var eta = LM3.etaFuerFlug(f, w, Date.now());
+                    var rund = function (v, einheit) { return v != null ? LM3.zahl(Math.round(v), LM_SPRACHE) + einheit : null; };
+                    // Werte, die die Quelle nicht liefert, fehlen — keine Striche
+                    var werte =
+                        zelle(LM_T.hoehe, rund(pos.alt_ft, ' ft')) +
+                        zelle('AGL', pos.agl_ft != null && pos.agl_ft < 5000 ? rund(pos.agl_ft, ' ft') : null) +
+                        zelle('V/S', pos.vs_fpm != null ? LM3.vsText(pos.vs_fpm) + ' fpm' : null) +
+                        zelle('GS', rund(pos.gs_kt, ' kt')) +
+                        zelle('IAS', rund(pos.ias_kt, ' kt')) +
+                        zelle('Mach', pos.mach > 0.4 ? Number(pos.mach).toFixed(3) : null) +
+                        zelle(LM_T.kurs, rund(pos.hdg_true, '°')) +
+                        zelle('Wind', pos.wind_dir_deg != null ? Math.round(pos.wind_dir_deg) + '° / ' + Math.round(pos.wind_speed_kt || 0) + ' kt' : null) +
+                        zelle('OAT', rund(pos.oat_c, ' °C')) +
+                        zelle('QNH', pos.qnh_hpa != null ? LM3.fmtQnhBoth(pos.qnh_hpa) : null, 'lm3-k-2') +
+                        zelle(LM_T.treibstoff, pos.fuel_total_kg != null ? LM3.tonnen(pos.fuel_total_kg) + ' t' : null) +
+                        zelle(LM_T.gewicht, pos.total_weight_kg != null ? LM3.tonnen(pos.total_weight_kg) + ' t' : null);
+                    var ort = function (icao, name, stand, rechts) {
+                        return '<div class="lm3-k-ort' + (rechts ? ' ist-ziel' : '') + '"><b>' + lmEsc(icao || '?') + '</b><span>' + lmEsc([name, stand ? LM_T.stand + ' ' + stand : ''].filter(Boolean).join(' · ')) + '</span></div>';
+                    };
+                    var systemZeile = systeme(pos) + warnungen(pos);
+                    el.kachel.style.setProperty('--ph', LM3.phaseColor(phase));
+                    // Jede Abfrage zeichnet neu: der Tastaturfokus bleibt auf seinem Knopf
+                    var fokus = el.kachel.contains(document.activeElement) ? document.activeElement.getAttribute('data-k') : null;
+                    el.kachel.innerHTML =
+                        '<header class="lm3-k-kopf">' +
+                          (logoUrl ? '<span class="lm3-k-logo"><img src="' + lmEsc(logoUrl) + '" alt="" onerror="this.parentNode.remove()"></span>' : '') +
+                          '<div class="lm3-k-wer"><b>' + lmEsc(f.callsign || (LM_T.pilot + ' ' + f.pilot)) + '</b><span>' +
+                            lmEsc([airlineName(f.callsign), f.aircraft_icao, f.registration].filter(Boolean).join(' · ')) + '</span></div>' +
+                          '<div class="lm3-k-wer lm3-k-pilot"><b>' + lmEsc(f.pilot_name || '') + '</b><span>' +
+                            lmEsc([LM3.sharedCockpitText(f.shared_cockpit, LM_SPRACHE), womit(f)].filter(Boolean).join(' · ')) + '</span></div>' +
+                          '<div class="lm3-k-rechts"><span class="lm3-pille">' + lmEsc(f.status === 'offline' ? LM_T.offline : LM3.phaseLabel(phase)) + '</span>' +
+                            '<span class="lm3-k-alter">' + lmEsc(altersText(f)) + '</span>' +
+                            (safeUrl(f.pirep_url) ? '<a class="lm3-knopf" href="' + lmEsc(safeUrl(f.pirep_url)) + '">PIREP</a>' : '') +
+                            (gewaehlt
+                                ? '<button type="button" class="lm3-knopf' + (zustand.folgen ? ' active' : '') + '" data-k="folgen" aria-pressed="' + (zustand.folgen ? 'true' : 'false') + '">' + lmEsc(zustand.folgen ? LM_T.folgt : LM_T.folgen) + '</button>' +
+                                  '<button type="button" class="lm3-knopf" data-k="zu" aria-label="' + lmEsc(LM_T.schliessen) + '">✕</button>'
+                                : '<button type="button" class="lm3-knopf" data-k="karte">' + lmEsc(LM_T.aufKarte) + '</button>') +
+                          '</div>' +
+                        '</header>' +
+                        '<div class="lm3-k-weg">' + ort(f.dep, dep.name, f.dep_gate) +
+                          '<div class="lm3-k-linie">' + (w ? '<div class="lm3-k-balken"><i style="width:' + Math.round(w.anteil * 100) + '%"></i></div>' +
+                            '<div class="lm3-k-zahlen"><span>' + lmEsc(LM_T.von.replace('{a}', LM3.zahl(Math.round(w.geflogen), LM_SPRACHE)).replace('{b}', LM3.zahl(Math.round(w.gesamt), LM_SPRACHE))) + '</span>' +
+                            '<span>' + lmEsc(LM_T.rest) + ' <b>' + lmEsc(LM3.zahl(Math.round(w.rest), LM_SPRACHE)) + ' nm</b>' + (eta ? ' · ETA <b>' + lmEsc(eta) + '</b>' : '') + '</span></div>' : '') + '</div>' +
+                          ort(f.arr, arr.name, f.arr_gate, true) + '</div>' +
+                        '<dl class="lm3-k-werte">' + werte + '</dl>' +
+                        (systemZeile ? '<div class="lm3-badges">' + systemZeile + '</div>' : '');
+                    el.kachel.hidden = false;
+                    var knopf = function (art, tat) { var k = el.kachel.querySelector('[data-k="' + art + '"]'); if (k) k.addEventListener('click', tat); };
+                    knopf('folgen', function () { setzeFolgen(!zustand.folgen); });
+                    knopf('zu', schliesseDetail);
+                    knopf('karte', function () { waehle(f.id, true); });
+                    var wieder = fokus && el.kachel.querySelector('[data-k="' + fokus + '"]');
+                    if (wieder) wieder.focus({ preventScroll: true });
+                }
                 function zeichneDetail() {
+                    zeichneKachel();
                     if (!el.detail) return;
                     var f = zustand.auswahl ? findeFlug(zustand.auswahl) : null;
                     if (!f) { el.detail.hidden = true; el.detail.innerHTML = ''; return; }
@@ -2115,18 +2327,7 @@
                         zelle('TOW', pos.total_weight_kg != null ? LM3.tonnen(pos.total_weight_kg) + ' t' : null) +
                         zelle('Sim', f.sim ? LM3.formatSimLabel(f.sim) : null) +
                         zelle('ACARS', f.acars);
-                    var badge = function (text, an) { return '<span class="lm3-badge' + (an ? ' ist-an' : '') + '">' + lmEsc(text) + '</span>'; };
-                    var badges = '';
-                    if (pos.gear_position != null || pos.flaps_position != null) {
-                        badges = badge('Gear DN', (pos.gear_position || 0) > 0.5) +
-                            badge('Flaps ' + Math.round((pos.flaps_position || 0) * 100) + '%', (pos.flaps_position || 0) > 0) +
-                            (pos.spoilers_armed != null ? badge('SPL armed', pos.spoilers_armed === true) : '') +
-                            (pos.parking_brake != null ? badge('Park brk', pos.parking_brake === true) : '') +
-                            (pos.engines_running != null ? badge('ENG ' + pos.engines_running, pos.engines_running > 0) : '');
-                    }
-                    var ap = LM3.apFlags(pos);
-                    if (ap) badges += ap.split(' ').map(function (a) { return badge(a, true); }).join('');
-                    var warn = (pos.stall_warning ? '<span class="lm3-flag">⚠ STALL</span>' : '') + (pos.overspeed_warning ? '<span class="lm3-flag">⚠ OVERSPEED</span>' : '');
+                    var badges = systeme(pos), warn = warnungen(pos);
                     var mehrOffen = !!(el.detail.querySelector('details') && el.detail.querySelector('details').open);
 
                     var logoUrl = safeAssetUrl(logoFuer(f));

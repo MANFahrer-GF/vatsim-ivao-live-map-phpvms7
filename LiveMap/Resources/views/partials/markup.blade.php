@@ -17,7 +17,7 @@
      legt sich ueber etwas anderes.
 ══════════════════════════════════════════════════════════════════ --}}
 @php($lmTafelUnten = ($liveMapUiConfig['tafelLage'] ?? 'top') === 'bottom')
-<div class="live-map-wrapper lm3 {{ $lmTafelUnten ? 'lm3--tafel-unten' : '' }}" id="lm-root" data-quelle="{{ $liveMapUiConfig['quelle'] }}">
+<div class="live-map-wrapper lm3 {{ $lmTafelUnten ? 'lm3--tafel-unten' : '' }} {{ $lmAusfuehrlich ? 'lm3--gross' : '' }}" id="lm-root" data-quelle="{{ $liveMapUiConfig['quelle'] }}">
     {{-- Die Flaeche traegt die Hoehe; unten haengt die Tafel darunter. --}}
     <div class="lm3-flaeche" id="lm3-flaeche">
     <div id="map" role="region" aria-label="{{ $lmDe ? 'Live-Karte' : 'Live map' }}"></div>
@@ -108,12 +108,17 @@
                 </div>
             </div>
 
-            <aside class="lm3-detail" id="lm3-detail" aria-live="polite" hidden></aside>
+            @unless($lmAusfuehrlich)
+                <aside class="lm3-detail" id="lm3-detail" aria-live="polite" hidden></aside>
+            @endunless
         </div>
     </div>
     </div>
     @if($lmTafelUnten)
         <div class="lm3-unten">
+            @if($lmAusfuehrlich)
+                <section class="lm3-kachel" id="lm3-kachel" aria-label="{{ $lmDe ? 'Flugdaten live' : 'Live flight data' }}" hidden></section>
+            @endif
             @include('livemap::partials.tafel')
         </div>
     @endif

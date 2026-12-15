@@ -1,6 +1,6 @@
 # LiveMap Module (phpVMS 7)
 
-Version: **5.3.1**
+Version: **5.4.0**
 
 This module provides:
 

@@ -218,6 +218,12 @@
           </div>
           <div class="lma-zeile">
             <div>
+              <label class="lma-schalter"><input type="checkbox" name="ausfuehrlich" value="1" {{ $lmAn('acars.livemap_ausfuehrlich', false) ? 'checked' : '' }}> Detailed view</label>
+            </div>
+            <div><p class="lma-hilfe">Large rows with big airline logos and a second line (airline, airport names, registration, vertical speed, Mach). Above the table a wide flight panel always shows every live value the source delivers, without a click. Only with the position “Bottom”. Off = compact table as before.</p></div>
+          </div>
+          <div class="lma-zeile">
+            <div>
               <label class="lma-schalter"><input type="checkbox" name="default_follow_flight" value="1" {{ $lmAn('acars.livemap_default_follow_flight', true) ? 'checked' : '' }}> Follow the selected flight</label>
             </div>
             <div><p class="lma-hilfe">When a visitor clicks a flight, the map keeps it centred. This sets the start state of the Follow button; visitors can switch it off.</p></div>

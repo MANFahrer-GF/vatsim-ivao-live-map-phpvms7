@@ -95,6 +95,9 @@
                             $lmSetting('acars.livemap_show_top_flights_panel', null)
                         );
                     }
+                    // 5.4: ausfuehrliche Ansicht (grosse Tafel, Flugkachel mit allen Werten).
+                    // Standard aus; gibt es nur mit der Tafel unter der Karte.
+                    $lmAusfuehrlich = $lmTafelLage === 'bottom' && $lmBool($lmSetting('acars.livemap_ausfuehrlich', false), false);
                     $oldStyle = $lmTafelLage === 'off';
                     $showTopFlights = $lmTafelLage !== 'off';
                     $defaultBasemap = strtolower($lmString($lmSetting('acars.livemap_default_basemap', 'positron'), 'positron'));
@@ -195,6 +198,11 @@
                         'oldStyle'              => $oldStyle,
                         'showTopFlightsPanel'   => $showTopFlights,
                         'tafelLage'             => $lmTafelLage,
+                        'ausfuehrlich'          => $lmAusfuehrlich,
+                        // Damit die Flugkachel ohne Auswahl den eigenen Flug zeigt
+                        'meineId'               => $lmAusfuehrlich && auth()->check() ? (string) auth()->id() : null,
+                        'meinName'              => $lmAusfuehrlich && auth()->check()
+                            ? \Modules\LiveMap\Support\FlugNormalisierer::kurzname((string) auth()->user()->name) : null,
                         'defaultBasemap'        => $defaultBasemap,
                         'cartoApiKey'           => $cartoApiKey,
                         'showBasemapSwitcher'   => $lmBool($lmSetting('acars.livemap_show_basemap_switcher', true), true),

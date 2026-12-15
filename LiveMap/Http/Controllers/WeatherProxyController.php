@@ -5,10 +5,10 @@ namespace Modules\LiveMap\Http\Controllers;
 use App\Contracts\Controller;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\RateLimiter;
+use Modules\LiveMap\Support\WetterSpeicher;
 
 class WeatherProxyController extends Controller
 {
@@ -27,159 +27,120 @@ class WeatherProxyController extends Controller
         'thunder_new' => 'pressure_new',
         'weather_new' => 'precipitation_new',
     ];
-    private const UPSTREAM_LAYER_FALLBACKS = [
-        'pressure_new' => ['precipitation_new', 'clouds_new'],
-        'precipitation_new' => ['clouds_new'],
-    ];
-
-    private const BLANK_TILE_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256"></svg>';
     private const CACHE_UPSTREAM_FAILED = 'livemap:owm:upstream-failed';
     private const CACHE_LAST_ERROR_CODE = 'livemap:owm:last_error_code';
     private const CACHE_LAST_ERROR_REASON = 'livemap:owm:last_error_reason';
     private const CACHE_LAST_ERROR_AT = 'livemap:owm:last_error_at';
     private const CACHE_LAST_SUCCESS_AT = 'livemap:owm:last_success_at';
 
+    /**
+     * Eine Wetterkachel. Fehler kommen als Fehler zurueck (404/429/502/503 mit
+     * X-LiveMap-Reason), nicht als leere Kachel mit 200: nur so kann die Karte
+     * unterscheiden, ob sie warten, aufgeben oder den Schluessel melden muss.
+     */
     public function tile(Request $request, string $layer, int $z, int $x, int $y): Response
     {
         if (!in_array($layer, self::ALLOWED_LAYERS, true)) {
-            return $this->blankTileResponse('invalid-layer');
+            return $this->fehler(404, 'invalid-layer');
         }
         $resolvedLayer = self::LAYER_ALIASES[$layer] ?? $layer;
 
         if (!$this->lmBool('acars.livemap_weather_proxy_enabled', true)) {
-            return $this->blankTileResponse('proxy-disabled');
+            return $this->fehler(404, 'proxy-disabled');
         }
 
-        if ($z < 0 || $z > 18 || $x < 0 || $y < 0) {
-            return $this->blankTileResponse('invalid-coordinates');
-        }
-
-        $maxTileIndex = 2 ** $z;
-        if ($x >= $maxTileIndex || $y >= $maxTileIndex) {
-            return $this->blankTileResponse('tile-out-of-range');
+        if ($z > 18 || $x >= 2 ** $z || $y >= 2 ** $z) {
+            return $this->fehler(404, 'tile-out-of-range');
         }
 
         $rateKey = 'livemap:tile:'.sha1((string) $request->ip());
         if (RateLimiter::tooManyAttempts($rateKey, 600)) {
-            return $this->blankTileResponse('rate-limited');
+            return $this->fehler(429, 'rate-limited', 10);
         }
         RateLimiter::hit($rateKey, 60);
 
         $apiKey = trim((string) $this->lmGet('acars.livemap_owm_api_key', env('LIVEMAP_OWM_API_KEY', '')));
         if ($apiKey === '') {
-            return $this->blankTileResponse('api-key-missing');
-        }
-
-        if (Cache::get(self::CACHE_UPSTREAM_FAILED)) {
-            return $this->blankTileResponse('upstream-cooldown');
+            return $this->fehler(502, 'api-key-missing');
         }
 
         $cacheKey = 'livemap:owm:'.$resolvedLayer.':'.$z.':'.$x.':'.$y;
-        $cached = Cache::get($cacheKey);
-        if (is_array($cached) && isset($cached['body'], $cached['type'])) {
-            $cachedLayer = (string) ($cached['upstream_layer'] ?? $resolvedLayer);
-            return response(base64_decode((string) $cached['body']), 200)
-                ->header('Content-Type', (string) $cached['type'])
-                ->header('Cache-Control', 'public, max-age=300, s-maxage=300')
-                ->header('X-LiveMap-Proxy', '1')
-                ->header('X-LiveMap-Upstream-Layer', $cachedLayer)
-                ->header('X-LiveMap-Fallback', $cachedLayer !== $resolvedLayer ? '1' : '0')
-                ->header('X-LiveMap-Cache', 'HIT');
+        $gemerkt = WetterSpeicher::lies($cacheKey);
+        $gemerkt = is_array($gemerkt) && isset($gemerkt['body'], $gemerkt['type'], $gemerkt['geholt']) ? $gemerkt : null;
+        if ($gemerkt !== null && $gemerkt['geholt'] > time() - WetterSpeicher::FRISCH_S) {
+            return $this->kachel($gemerkt, 'HIT');
         }
 
-        $upstreamCandidates = $this->upstreamLayerCandidates($resolvedLayer);
-        $attemptedLayers = [];
-        $upstreamLayer = $resolvedLayer;
-        $upstream = null;
-        $lastExceptionMessage = null;
+        // Nach einem Fehler kurz nicht weiterfragen. An den Schluessel gebunden,
+        // damit ein neu eingetragener sofort gilt.
+        $pause = WetterSpeicher::lies(self::CACHE_UPSTREAM_FAILED);
+        if (is_array($pause) && ($pause['schluessel'] ?? '') === sha1($apiKey) && ($pause['bis'] ?? 0) > time()) {
+            return $gemerkt !== null
+                ? $this->kachel($gemerkt, 'STALE')
+                : $this->fehler((int) $pause['status'], (string) $pause['grund'], $pause['bis'] - time());
+        }
 
-        foreach ($upstreamCandidates as $candidateLayer) {
-            $attemptedLayers[] = $candidateLayer;
-            $url = sprintf('https://tile.openweathermap.org/map/%s/%d/%d/%d.png', $candidateLayer, $z, $x, $y);
-            try {
-                $candidateResponse = Http::timeout(10)
-                    ->retry(1, 200)
-                    ->accept('image/png')
-                    ->get($url, ['appid' => $apiKey]);
-            } catch (\Throwable $e) {
-                $lastExceptionMessage = $this->sanitizeExceptionMessage($e);
-                continue;
+        $url = sprintf('https://tile.openweathermap.org/map/%s/%d/%d/%d.png', $resolvedLayer, $z, $x, $y);
+        $status = 0;
+        $meldung = '';
+        try {
+            $upstream = Http::timeout(6)->accept('image/png')->get($url, ['appid' => $apiKey]);
+            $status = $upstream->status();
+            $typ = (string) $upstream->header('Content-Type');
+            if ($upstream->ok() && str_starts_with($typ, 'image/')) {
+                $neu = ['body' => base64_encode($upstream->body()), 'type' => $typ, 'geholt' => time()];
+                WetterSpeicher::merke($cacheKey, $neu, WetterSpeicher::AUSHILFE_S);
+                WetterSpeicher::vergiss(self::CACHE_UPSTREAM_FAILED);
+                WetterSpeicher::merke(self::CACHE_LAST_SUCCESS_AT, now()->toDateTimeString(), 86400);
+                if (random_int(1, 200) === 1) {
+                    WetterSpeicher::raeumeAuf();
+                }
+
+                return $this->kachel($neu, 'MISS');
             }
-
-            $upstream = $candidateResponse;
-            $upstreamLayer = $candidateLayer;
-            if ($candidateResponse->ok()) {
-                break;
-            }
+            $meldung = 'OWM returned HTTP '.$status.($upstream->ok() ? ' without an image' : '').' for '.$resolvedLayer;
+        } catch (\Throwable $e) {
+            $meldung = $this->sanitizeExceptionMessage($e);
         }
 
-        if ($upstream === null) {
-            Log::warning('[LiveMap] OWM proxy request failed', [
-                'message'          => $lastExceptionMessage ?? 'All upstream attempts failed',
-                'layer'            => $layer,
-                'resolved_layer'   => $resolvedLayer,
-                'attempted_layers' => $attemptedLayers,
-                'z'                => $z,
-                'x'                => $x,
-                'y'                => $y,
-            ]);
-            Cache::put(self::CACHE_UPSTREAM_FAILED, 1, now()->addSeconds(60));
-            $this->rememberUpstreamError('NETWORK', (string) ($lastExceptionMessage ?? 'All upstream attempts failed'));
+        Log::warning('[LiveMap] OWM tile failed', [
+            'status' => $status, 'message' => $meldung, 'layer' => $resolvedLayer, 'z' => $z, 'x' => $x, 'y' => $y,
+        ]);
+        $this->rememberUpstreamError($status === 0 ? 'NETWORK' : (string) $status, $meldung);
 
-            return $this->blankTileResponse('upstream-exception');
-        }
+        // [Antwort an die Karte, Grund, Pause in Sekunden]
+        [$antwort, $grund, $sekunden] = match (true) {
+            $status === 401, $status === 403 => [502, 'api-key-rejected', 60],
+            $status === 429                  => [429, 'upstream-429', 15],
+            $status === 0                    => [503, 'upstream-network', 20],
+            default                          => [503, 'upstream-'.$status, 5],
+        };
+        WetterSpeicher::merke(self::CACHE_UPSTREAM_FAILED, [
+            'status' => $antwort, 'grund' => $grund, 'bis' => time() + $sekunden, 'schluessel' => sha1($apiKey),
+        ], $sekunden);
 
-        if (!$upstream->ok()) {
-            Log::warning('[LiveMap] OWM proxy non-200 response', [
-                'status'           => $upstream->status(),
-                'layer'            => $layer,
-                'resolved_layer'   => $resolvedLayer,
-                'upstream_layer'   => $upstreamLayer,
-                'attempted_layers' => $attemptedLayers,
-                'z'                => $z,
-                'x'                => $x,
-                'y'                => $y,
-            ]);
-            Cache::put(self::CACHE_UPSTREAM_FAILED, 1, now()->addSeconds(60));
-            $this->rememberUpstreamError(
-                (string) $upstream->status(),
-                'OWM returned HTTP '.$upstream->status().' for '.$layer.
-                ($resolvedLayer !== $layer ? ' (resolved: '.$resolvedLayer.')' : '').
-                ' (attempted: '.implode(' -> ', $attemptedLayers).')'
-            );
-
-            return $this->blankTileResponse('upstream-'.$upstream->status());
-        }
-
-        Cache::forget(self::CACHE_UPSTREAM_FAILED);
-        Cache::put(self::CACHE_LAST_SUCCESS_AT, now()->toDateTimeString(), now()->addDay());
-
-        $body = $upstream->body();
-        $contentType = $upstream->header('Content-Type', 'image/png');
-
-        Cache::put($cacheKey, [
-            'body'           => base64_encode($body),
-            'type'           => $contentType,
-            'upstream_layer' => $upstreamLayer,
-        ], now()->addMinutes(5));
-
-        return response($body, 200)
-            ->header('Content-Type', $contentType)
-            ->header('Cache-Control', 'public, max-age=300, s-maxage=300')
-            ->header('X-LiveMap-Proxy', '1')
-            ->header('X-LiveMap-Upstream-Layer', $upstreamLayer)
-            ->header('X-LiveMap-Fallback', $upstreamLayer !== $resolvedLayer ? '1' : '0')
-            ->header('X-LiveMap-Cache', 'MISS');
+        return $gemerkt !== null ? $this->kachel($gemerkt, 'STALE') : $this->fehler($antwort, $grund, $sekunden);
     }
 
-    private function blankTileResponse(string $reason): Response
+    private function kachel(array $kachel, string $herkunft): Response
     {
-        return response(self::BLANK_TILE_SVG, 200)
-            ->header('Content-Type', 'image/svg+xml')
-            ->header('Cache-Control', 'public, max-age=60, s-maxage=60')
+        $sekunden = $herkunft === 'STALE' ? 60 : 300;
+
+        return response(base64_decode((string) $kachel['body']), 200)
+            ->header('Content-Type', (string) $kachel['type'])
+            ->header('Cache-Control', 'public, max-age='.$sekunden.', s-maxage='.$sekunden)
             ->header('X-LiveMap-Proxy', '1')
-            ->header('X-LiveMap-Weather', 'unavailable')
-            ->header('X-LiveMap-Reason', $reason);
+            ->header('X-LiveMap-Cache', $herkunft);
+    }
+
+    private function fehler(int $status, string $grund, int $nochmalIn = 0): Response
+    {
+        $antwort = response('', $status)
+            ->header('Cache-Control', 'no-store')
+            ->header('X-LiveMap-Proxy', '1')
+            ->header('X-LiveMap-Reason', $grund);
+
+        return $nochmalIn > 0 ? $antwort->header('Retry-After', (string) $nochmalIn) : $antwort;
     }
 
     private function sanitizeExceptionMessage(\Throwable $e): string
@@ -198,21 +159,9 @@ class WeatherProxyController extends Controller
 
     private function rememberUpstreamError(string $code, string $reason): void
     {
-        Cache::put(self::CACHE_LAST_ERROR_CODE, strtoupper(trim($code)), now()->addDay());
-        Cache::put(self::CACHE_LAST_ERROR_REASON, mb_substr(trim($reason), 0, 300), now()->addDay());
-        Cache::put(self::CACHE_LAST_ERROR_AT, now()->toDateTimeString(), now()->addDay());
-    }
-
-    private function upstreamLayerCandidates(string $resolvedLayer): array
-    {
-        $candidates = [$resolvedLayer];
-        foreach (self::UPSTREAM_LAYER_FALLBACKS[$resolvedLayer] ?? [] as $fallbackLayer) {
-            if (!in_array($fallbackLayer, $candidates, true)) {
-                $candidates[] = $fallbackLayer;
-            }
-        }
-
-        return $candidates;
+        WetterSpeicher::merke(self::CACHE_LAST_ERROR_CODE, strtoupper(trim($code)), 86400);
+        WetterSpeicher::merke(self::CACHE_LAST_ERROR_REASON, mb_substr(trim($reason), 0, 300), 86400);
+        WetterSpeicher::merke(self::CACHE_LAST_ERROR_AT, now()->toDateTimeString(), 86400);
     }
 
     private function lmGet(string $legacyKey, $default = null)

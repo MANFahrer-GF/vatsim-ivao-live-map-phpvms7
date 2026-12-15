@@ -8,6 +8,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
+use Modules\LiveMap\Support\WetterSpeicher;
 
 class SettingsController extends Controller
 {
@@ -148,6 +149,7 @@ class SettingsController extends Controller
             'acars.livemap_live_key'                    => $liveKey,
             'acars.livemap_va_prefix'                   => strtolower(trim((string) ($validated['va_prefix'] ?? ''))),
             'acars.livemap_offline_markieren'           => $request->boolean('offline_markieren'),
+            'acars.livemap_ausfuehrlich'                => $request->boolean('ausfuehrlich'),
             'acars.livemap_theme_mode'                  => $validated['theme_mode'] ?? 'auto',
             'acars.livemap_min_height'                  => (int) ($validated['min_height'] ?? 420),
             'acars.livemap_max_height'                  => max((int) ($validated['min_height'] ?? 420), (int) ($validated['max_height'] ?? 1000)),
@@ -473,11 +475,11 @@ class SettingsController extends Controller
         $proxyEnabled = (bool) $this->lmGet('acars.livemap_weather_proxy_enabled', true);
         $apiKey = trim((string) $this->lmGet('acars.livemap_owm_api_key', env('LIVEMAP_OWM_API_KEY', '')));
         $hasApiKey = $apiKey !== '';
-        $fallbackActive = (bool) Cache::get('livemap:owm:upstream-failed');
-        $lastErrorCode = Cache::get('livemap:owm:last_error_code');
-        $lastErrorReason = Cache::get('livemap:owm:last_error_reason');
-        $lastErrorAt = Cache::get('livemap:owm:last_error_at');
-        $lastSuccessAt = Cache::get('livemap:owm:last_success_at');
+        $fallbackActive = (bool) WetterSpeicher::lies('livemap:owm:upstream-failed');
+        $lastErrorCode = WetterSpeicher::lies('livemap:owm:last_error_code');
+        $lastErrorReason = WetterSpeicher::lies('livemap:owm:last_error_reason');
+        $lastErrorAt = WetterSpeicher::lies('livemap:owm:last_error_at');
+        $lastSuccessAt = WetterSpeicher::lies('livemap:owm:last_success_at');
         $errorInfo = $this->explainWeatherError($lastErrorCode, $lastErrorReason);
 
         $state = 'ok';
@@ -500,7 +502,7 @@ class SettingsController extends Controller
             $state = 'fallback';
             $badgeClass = 'warning';
             $title = 'Temporarily unavailable';
-            $message = 'OpenWeatherMap failed recently; blank tiles are served for a while instead of errors.';
+            $message = 'OpenWeatherMap failed recently; the map shows stored tiles where it has them and retries on its own.';
         }
 
         return [
@@ -720,6 +722,12 @@ class SettingsController extends Controller
             'acars.livemap_offline_markieren' => [
                 'name'        => 'Live Map: Mark AeroACARS flights without live signal as offline',
                 'description' => 'Source "beide" only: a running AeroACARS PIREP whose pilot has no flight on AeroACARS Live is shown as offline (kept on the map)',
+                'type'        => 'bool',
+                'default'     => false,
+            ],
+            'acars.livemap_ausfuehrlich' => [
+                'name'        => 'Live Map: Detailed View',
+                'description' => 'Table below the map only: large rows with a second line and a flight panel that always shows all live values',
                 'type'        => 'bool',
                 'default'     => false,
             ],

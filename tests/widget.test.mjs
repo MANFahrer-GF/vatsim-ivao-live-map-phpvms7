@@ -358,11 +358,20 @@ test('ETA je Flug: nur ab Reiseflug, nicht offline, nicht veraltet', () => {
   assert.equal(LM3.etaFuerFlug(jet(5500, 110, 2100), { rest: 38 }, jetzt), '18:00z'); // hoher Platz: AGL zaehlt
 });
 
+// Die ausfuehrliche Ansicht (5.4) hat eigene Raster; hier getrennt, damit die
+// kompakte Tafel weiter fuer sich geprueft wird.
+function cssTeile() {
+  const css = fs.readFileSync(path.join(HIER, '..', 'LiveMap', 'Resources', 'views', 'partials', 'styles.blade.php'), 'utf8');
+  const a = css.indexOf('/* ══ Ausfuehrliche Ansicht'), e = css.indexOf('/* ── Werkzeuge (oben rechts)');
+  assert.ok(a > 0 && e > a, 'Block der ausfuehrlichen Ansicht nicht gefunden');
+  return { kompakt: css.slice(0, a) + css.slice(e), gross: css.slice(a, e) };
+}
+
 test('Tafel-Raster: jede Stufe passt in die Breite, ab der sie gilt', () => {
   // Mindestbreite = feste/Mindest-px der Spalten + 6 px Spaltenabstand + 28 px
   // Zeilen-Innenabstand + 2 px Rahmen. Abnahme 5.2.0: Typ/ETA machten die Tafel
   // breiter als die Stufe, Pilot/Phase wurden abgeschnitten.
-  const css = fs.readFileSync(path.join(HIER, '..', 'LiveMap', 'Resources', 'views', 'partials', 'styles.blade.php'), 'utf8');
+  const css = cssTeile().kompakt;
   const spalten = (sp) => sp.split(/\s+(?![^()]*\))/).filter(Boolean);
   const mindest = (sp) => {
     const t = spalten(sp);
@@ -394,6 +403,30 @@ test('Tafel-Raster: jede Stufe passt in die Breite, ab der sie gilt', () => {
     assert.ok(stufen[i].sp, 'Stufe ' + stufen[i].max + ' ohne Raster');
     assert.ok(mindest(stufen[i].sp) <= stufen[i + 1].max + 1, 'Stufe ' + stufen[i].max + ': ' + mindest(stufen[i].sp) + ' px > ' + (stufen[i + 1].max + 1));
   }
+});
+
+test('Ausfuehrliche Ansicht: jede Stufe passt in ihre Breite, Spaltenzahl = sichtbare Spalten', () => {
+  const { gross } = cssTeile();
+  const spalten = (sp) => sp.trim().split(/\s+(?![^()]*\))/);
+  // Mindestbreite + 14 px Abstand + 36 px Innenabstand + 2 px Rahmen
+  const mindest = (sp) => spalten(sp).reduce((n, x) => n + +((x.match(/^(?:minmax\()?(\d+)px/) || [0, 0])[1]), 0) + 14 * (spalten(sp).length - 1) + 38;
+  const erste = gross.indexOf('@container');
+  const lies = (t) => ({ akt: t.match(/--lm-sp:\s*([^;]+);/)[1], plan: (t.match(/grid-template-columns:\s*(minmax\([^;]+);/) || [])[1] });
+  const stufen = [{ max: Infinity, text: gross.slice(0, erste) },
+    ...[...gross.matchAll(/@container lmmitte \(max-width: (\d+)px\)\s*\{([\s\S]*?)\n {20}\}\n/g)].map((m) => ({ max: +m[1], text: m[2] })).filter((x) => x.text.includes('--lm-sp'))];
+  assert.equal(stufen.length, 5);
+  const weg = { akt: new Set(), plan: new Set() };
+  let plan = null;
+  stufen.forEach((st, i) => {
+    const l = lies(st.text); if (l.plan) plan = l.plan;
+    for (const z of st.text.split('\n').filter((x) => x.includes('display: none') && x.includes('lm3-sp-')))
+      for (const m of z.matchAll(/lm3-g-(akt|plan) \.lm3-sp-(\w+)/g)) weg[m[1]].add(m[2]);
+    assert.equal(spalten(l.akt).length, 9 - weg.akt.size, 'Aktiv, Stufe ' + st.max);
+    assert.equal(spalten(plan).length, 7 - weg.plan.size, 'Geplant, Stufe ' + st.max);
+    const ab = stufen[i + 1] ? stufen[i + 1].max + 1 : 300;
+    assert.ok(mindest(l.akt) <= ab, 'Aktiv braucht ' + mindest(l.akt) + ' px, gilt ab ' + ab);
+    assert.ok(mindest(plan) <= ab, 'Geplant braucht ' + mindest(plan) + ' px, gilt ab ' + ab);
+  });
 });
 
 test('Tafel unten: Raster ab 1000 px trifft nur unten, Zeilen ohne eigenen Rollbalken', () => {
@@ -514,21 +547,29 @@ test('Sortierung nach ETA und Typ: fehlende Werte hinten', () => {
   assert.deepEqual(LM3.sortiereNach(liste, 'typ', 'auf', weg).map((x) => x.id), ['B', 'D', 'A', 'C']);
 });
 
+// Schalter und Helfer der ausfuehrlichen Ansicht aus dem echten Widget
+function zweitHelfer(gross) {
+  const a = skript.indexOf('function zweit(text) {'), e = skript.indexOf('function altersText(f) {', a);
+  const ende = skript.indexOf('\n                }', e) + 18;
+  assert.ok(a > 0 && e > a, 'zweit/altersText nicht gefunden');
+  return 'var gross = ' + gross + '; var AIRLINE_NAMEN = { GSG: "Sky <Group>" };' + skript.slice(a, ende);
+}
+
 test('Tafelzeile: echte zeileAktiv liefert die Zellen in Kopf-Reihenfolge, ETA nach Regel', () => {
-  const start = skript.indexOf('function zeileAktiv(f) {');
+  const start = skript.indexOf('function ortsnamen(f) {');
   const ende = skript.indexOf('function zeileGeplant(', start);
   assert.ok(start > 0 && ende > start, 'zeileAktiv nicht gefunden');
   const jetzt = Date.now();
   const knoten = () => ({ style: { setProperty() {} }, setAttribute() {}, addEventListener() {}, innerHTML: '' });
   const ctx = {
-    LM3, LM_SPRACHE: 'de', LM_T: { pilot: 'Pilot', offline: 'offline' }, zustand: { auswahl: null }, waehle() {},
+    LM3, LM_SPRACHE: 'de', LM_T: { pilot: 'Pilot', offline: 'offline', von: '{a} von {b} nm' }, zustand: { auswahl: null }, waehle() {},
     document: { createElement: knoten },
     logoFuer: () => null, logoHtml: () => '',
     weg: (f) => LM3.fortschritt({ lat: 50, lon: 8 }, { lat: 41, lon: 2 }, f.pos),
     Date,
   };
   const esc = skript.slice(skript.indexOf('function lmEsc(s) {'), skript.indexOf('function lmKurzname('));
-  vm.runInNewContext(esc + skript.slice(start, ende) + '; this.zeileAktiv = zeileAktiv;', ctx);
+  vm.runInNewContext(esc + zweitHelfer(false) + skript.slice(start, ende) + '; this.zeileAktiv = zeileAktiv;', ctx);
   const zeile = (phase, extra) => ctx.zeileAktiv({ id: 'x', callsign: 'GSG1', dep: 'EDDF', arr: 'LEBL', aircraft_icao: 'A20N', pilot_name: 'Max S.',
     phase, status: 'online', last_seen: jetzt - 5000, pos: { lat: 48, lon: 6, alt_ft: 36000, gs_kt: 450, vs_fpm: 0 }, ...extra }).innerHTML;
 
@@ -570,8 +611,52 @@ test('Shared Cockpit: Kennzeichen-Text wie sharedCockpitText der Webapp, DE und 
   assert.equal(LM3.sharedCockpitText('PF', 'de'), '');
 });
 
+test('Ausfuehrliche Ansicht: Zeile hat dieselben Spalten und zweite Zeilen, escaped; kompakt ohne', () => {
+  const start = skript.indexOf('function ortsnamen(f) {'), ende = skript.indexOf('function zeileGeplant(', start);
+  const esc = skript.slice(skript.indexOf('function lmEsc(s) {'), skript.indexOf('function lmKurzname('));
+  const rendere = (gross) => {
+    const ctx = {
+      LM3, LM_SPRACHE: 'de', LM_T: { pilot: 'Pilot', offline: 'offline', von: '{a} von {b} nm' },
+      zustand: { auswahl: null, flughaefen: { EDDF: { name: 'Frankfurt' }, LEBL: { name: 'Barcelona <b>' } } }, waehle() {}, Date,
+      document: { createElement: () => ({ style: { setProperty() {} }, setAttribute() {}, addEventListener() {}, innerHTML: '' }) },
+      logoFuer: () => null, logoHtml: () => '', weg: (f) => LM3.fortschritt({ lat: 50, lon: 8 }, { lat: 41, lon: 2 }, f.pos),
+    };
+    vm.runInNewContext(esc + zweitHelfer(gross) + skript.slice(start, ende) + '; this.zeileAktiv = zeileAktiv;', ctx);
+    // last_seen knapp in der Zukunft: Serveruhr geht vor
+    return ctx.zeileAktiv({ id: 'x', callsign: 'GSG1', dep: 'EDDF', arr: 'LEBL', aircraft_icao: 'A20N', registration: 'D-<i>', pilot_name: 'Max S.', sim: 'MSFS2024', acars: 'AeroACARS',
+      phase: 'CRUISE', status: 'online', last_seen: Date.now() + 3000, pos: { lat: 48, lon: 6, alt_ft: 36000, gs_kt: 450, vs_fpm: 800, mach: 0.781 } }).innerHTML;
+  };
+  const oben = (html) => { const out = []; let t = 0; for (const m of html.matchAll(/<(\/?)span(?: class="([^"]*)")?[^>]*>/g)) { if (m[1]) t--; else { if (t === 0) out.push(m[2] || ''); t++; } } return out; };
+  const gross = rendere(true), klein = rendere(false);
+  assert.deepEqual(oben(gross), oben(klein));
+  assert.ok(!klein.includes('lm3-2'), 'kompakt ohne zweite Zeile');
+  for (const t of ['Sky &lt;Group&gt;', 'Frankfurt – Barcelona &lt;b&gt;', 'D-&lt;i&gt;', 'Mach 0.78', '450 kt', ' von ', 'vor 0s']) assert.ok(gross.includes(t), 'fehlt: ' + t);
+});
+
+test('Kompakt: Rufzeichen-Zelle genau wie vor 5.4 (ohne Huelle, sonst kuerzt sie nicht)', () => {
+  const ctx = {}; const esc = skript.slice(skript.indexOf('function lmEsc(s) {'), skript.indexOf('function lmKurzname('));
+  ctx.LM3 = LM3; vm.runInNewContext(esc + zweitHelfer(false) + '; this.r = rufzeichen;', ctx);
+  assert.equal(ctx.r('GSG1', 'GSG1'), '<b>GSG1</b>');
+  vm.runInNewContext(esc + zweitHelfer(true) + '; this.r = rufzeichen;', ctx);
+  assert.equal(ctx.r('GSG1', 'GSG1'), '<span class="lm3-fn"><b>GSG1</b><small class="lm3-2">Sky &lt;Group&gt;</small></span>');
+});
+
+test('Kompakte Stufen blenden die Flugzeugspalte der geplanten Fluege nicht aus', () => {
+  for (const m of cssTeile().kompakt.matchAll(/([^\n{}]*\.lm3-sp-typ[^{}]*)\{[^}]*display: none/g))
+    for (const sel of m[1].split(',').filter((x) => x.includes('lm3-sp-typ'))) assert.match(sel, /\.lm3-g-akt /, sel);
+});
+
+test('Eigener Flug: Nutzer-ID zuerst, Name nur wenn eindeutig', () => {
+  const a = { pilot: '7', pilot_name: 'Max S.' }, b = { pilot: '9', pilot_name: 'Max S.' }, c = { pilot: 'abC1', pilot_name: 'Max S.' }, d = { pilot: 'xY2', pilot_name: 'Max S.' };
+  assert.equal(LM3.eigenerFlug([a, b], '9', 'Max S.'), b);
+  assert.equal(LM3.eigenerFlug([a], '9', 'Max S.'), null, 'fremde Nutzer-ID mit gleichem Namen');
+  assert.equal(LM3.eigenerFlug([a, c], '9', 'Max S.'), c);
+  assert.equal(LM3.eigenerFlug([c, d], '9', 'Max S.'), null);
+  assert.equal(LM3.eigenerFlug([a, c], null, null), null);
+});
+
 test('Shared Cockpit: Tafelzeile zeigt das Kennzeichen beim Piloten, escaped, Spalten unveraendert', () => {
-  const start = skript.indexOf('function zeileAktiv(f) {');
+  const start = skript.indexOf('function ortsnamen(f) {');
   const ende = skript.indexOf('function zeileGeplant(', start);
   const knoten = () => ({ style: { setProperty() {} }, setAttribute() {}, addEventListener() {}, innerHTML: '' });
   const ctx = {
@@ -579,7 +664,7 @@ test('Shared Cockpit: Tafelzeile zeigt das Kennzeichen beim Piloten, escaped, Sp
     document: { createElement: knoten }, logoFuer: () => null, logoHtml: () => '', weg: () => null, Date,
   };
   const esc = skript.slice(skript.indexOf('function lmEsc(s) {'), skript.indexOf('function lmKurzname('));
-  vm.runInNewContext(esc + skript.slice(start, ende) + '; this.zeileAktiv = zeileAktiv;', ctx);
+  vm.runInNewContext(esc + zweitHelfer(false) + skript.slice(start, ende) + '; this.zeileAktiv = zeileAktiv;', ctx);
   const basis = { id: 'x', callsign: 'GSG1', dep: 'EDDF', arr: 'LEBL', pilot_name: 'Max S.', phase: 'CRUISE', status: 'online', pos: {} };
   const ohne = ctx.zeileAktiv(basis).innerHTML;
   assert.match(ohne, /<span class="lm3-sp-pilot">Max S\.<\/span>/);   // ohne Crew wie bisher
@@ -627,4 +712,76 @@ test('Shared Cockpit: Flugdetail rendert die Crew-Zelle ganz, mit Umbruch statt 
   assert.ok(!detail.innerHTML.includes('<dt>Crew</dt>') && !detail.innerHTML.includes('lm3-d-umbruch'));
   const t = skript.slice(skript.indexOf('var LM_T = ({'), skript.indexOf('})[LM_SPRACHE];'));
   assert.equal((t.match(/\bcrew: '/g) || []).length, 2, 'Bezeichnung DE und EN');
+});
+
+// ── Wetterlader (5.4): nachgestellte Bremse des Webservers und Ausfaelle ──
+// Uhr aus Pappe: Wecker laufen der Reihe nach ab, ohne echte Wartezeit.
+function pappUhr() {
+  let t = 0, wecker = [];
+  return {
+    zeit: { jetzt: () => t, nach: (f, ms) => { wecker.push({ f, um: t + ms }); } },
+    jetzt: () => t,
+    async bis(ms) {
+      for (;;) {
+        for (let i = 0; i < 20; i++) await new Promise((r) => setImmediate(r));
+        wecker.sort((a, b) => a.um - b.um);
+        if (!wecker.length || wecker[0].um > ms) { t = Math.max(t, ms); return; }
+        const w = wecker.shift(); t = Math.max(t, w.um); w.f();
+      }
+    },
+  };
+}
+const kachelOk = { status: 200, blob: () => 'bild' };
+
+test('Wetterlader: Bremse wie auf GSG (Schwall 30, danach 1 je Sekunde) — jede Kachel kommt an', async () => {
+  const uhr = pappUhr();
+  let marken = 3, zuletzt = 0, abgewiesen = 0, gleichzeitig = 0, hoechst = 0;
+  const hole = async () => {
+    hoechst = Math.max(hoechst, ++gleichzeitig);
+    marken = Math.min(3, marken + (uhr.jetzt() - zuletzt) / 1000); zuletzt = uhr.jetzt();
+    await null; gleichzeitig--;
+    if (marken < 1) { abgewiesen++; return { status: 429 }; }
+    marken--; return kachelOk;
+  };
+  const lader = LM3.wetterLader(hole, () => {}, uhr.zeit);
+  const erg = [];
+  for (let i = 0; i < 16; i++) lader.lade('k' + i, (f, b) => erg.push([f, b]));
+  await uhr.bis(120000);
+  assert.ok(abgewiesen > 0, 'Gegenprobe: die Bremse hat gegriffen');
+  assert.equal(erg.length, 16);
+  assert.ok(erg.every(([f, b]) => !f && b === 'bild'), 'alle geladen: ' + JSON.stringify(erg));
+  assert.ok(hoechst <= 4, 'hoechstens 4 gleichzeitig, waren ' + hoechst);
+});
+
+test('Wetterlader: Retry-After gilt, kurze Stoerung heilt, Dauerstoerung endet, danach geht es wieder', async () => {
+  const uhr = pappUhr();
+  const zeiten = []; let antwort = [{ status: 429, nochmalIn: 10 }, kachelOk];
+  const lader = LM3.wetterLader(async () => { zeiten.push(uhr.jetzt()); return antwort.length > 1 ? antwort.shift() : antwort[0]; }, () => {}, uhr.zeit);
+  const ruf = () => { const e = []; lader.lade('x', (f, b) => e.push(f || b)); return e; };
+  let e = ruf(); await uhr.bis(9999); assert.deepEqual(e, []); assert.equal(zeiten.length, 1); assert.ok(lader.wartet());
+  await uhr.bis(10000); assert.deepEqual(e, ['bild']); assert.ok(!lader.wartet());
+  antwort = [{ status: 503 }, { status: 0 }, kachelOk];
+  e = ruf(); await uhr.bis(60000); assert.deepEqual(e, ['bild']);
+  antwort = [{ status: 503 }]; zeiten.length = 0;
+  e = ruf(); await uhr.bis(600000); assert.deepEqual(e, ['last']); assert.equal(zeiten.length, 6);
+  antwort = [kachelOk];
+  e = ruf(); await uhr.bis(600001); assert.deepEqual(e, ['bild'], 'nach einer Stoerung nicht dauerhaft aus');
+});
+
+test('Wetterlader: Schluesselfehler und fehlende Kachel ohne Wiederholung, Abbruch meldet nichts', async () => {
+  const uhr = pappUhr();
+  let antwort, n = 0;
+  const lader = LM3.wetterLader(async () => { n++; return antwort; }, () => {}, uhr.zeit);
+  for (const [a, erwartet] of [[{ status: 401 }, 'schluessel'], [{ status: 502, grund: 'api-key-rejected' }, 'schluessel'], [{ status: 502, grund: 'api-key-missing' }, 'schluessel'], [{ status: 404 }, 'fehlt']]) {
+    antwort = a; n = 0; const e = [];
+    lader.lade('x', (f) => e.push(f)); await uhr.bis(uhr.jetzt() + 60000);
+    assert.deepEqual(e, [erwartet]); assert.equal(n, 1);
+  }
+  antwort = kachelOk; const e = [];
+  lader.lade('x', () => e.push(1))(); await uhr.bis(uhr.jetzt() + 60000);
+  assert.deepEqual(e, []);
+});
+
+test('Wetter: Deckkraft wird verstaerkt, gedeckelt, Farben bleiben', () => {
+  assert.deepEqual([...LM3.hebeDeckkraft(Uint8ClampedArray.from([10, 20, 30, 40, 1, 2, 3, 200, 9, 9, 9, 0]), 2, 0.8)], [10, 20, 30, 80, 1, 2, 3, 204, 9, 9, 9, 0]);
 });

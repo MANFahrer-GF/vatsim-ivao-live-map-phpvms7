@@ -222,31 +222,157 @@
                        wieder genau die Stufen von 5.1.1. */
                     @container lmmitte (max-width: 803px) {
                         .lm3 .lm3-tafel { --lm-sp: 148px 104px 60px 44px 110px 50px 92px minmax(72px, 1fr); }
-                        .lm3 .lm3-tafel .lm3-sp-typ { display: none !important; }
+                        .lm3 .lm3-tafel .lm3-g-akt .lm3-sp-typ { display: none !important; }
                     }
                     @container lmmitte (max-width: 751px) {
                         .lm3 .lm3-tafel { --lm-sp: 148px 104px 60px 44px 110px 92px minmax(72px, 1fr); }
-                        .lm3 .lm3-tafel .lm3-sp-typ, .lm3 .lm3-tafel .lm3-sp-eta { display: none !important; }
+                        .lm3 .lm3-tafel .lm3-g-akt .lm3-sp-typ, .lm3 .lm3-tafel .lm3-sp-eta { display: none !important; }
                     }
                     @container lmmitte (max-width: 720px) {
                         .lm3 .lm3-tafel { --lm-sp: 140px 100px 60px 44px 110px minmax(80px, 1fr); }
-                        .lm3 .lm3-tafel .lm3-sp-pilot, .lm3 .lm3-tafel .lm3-sp-typ, .lm3 .lm3-tafel .lm3-sp-eta { display: none !important; }
+                        .lm3 .lm3-tafel .lm3-sp-pilot, .lm3 .lm3-tafel .lm3-g-akt .lm3-sp-typ, .lm3 .lm3-tafel .lm3-sp-eta { display: none !important; }
                     }
                     @container lmmitte (max-width: 600px) {
                         .lm3 .lm3-tafel { --lm-sp: 140px 100px 60px 44px minmax(80px, 1fr); }
-                        .lm3 .lm3-tafel .lm3-sp-pilot, .lm3-tafel .lm3-sp-dist, .lm3-tafel .lm3-sp-typ, .lm3-tafel .lm3-sp-eta { display: none !important; }
+                        .lm3 .lm3-tafel .lm3-sp-pilot, .lm3-tafel .lm3-sp-dist, .lm3-tafel .lm3-g-akt .lm3-sp-typ, .lm3-tafel .lm3-sp-eta { display: none !important; }
                         .lm3 .lm3-g-plan { grid-template-columns: 140px 100px minmax(60px, 1fr); }
                         .lm3 .lm3-g-plan .lm3-sp-pilot { display: none; }
                     }
                     @container lmmitte (max-width: 480px) {
                         .lm3 .lm3-tafel { --lm-sp: minmax(0, 1fr) 96px minmax(70px, 96px); }
-                        .lm3 .lm3-tafel .lm3-sp-pilot, .lm3-tafel .lm3-sp-dist, .lm3-tafel .lm3-sp-alt, .lm3-tafel .lm3-sp-gs, .lm3-tafel .lm3-sp-typ, .lm3-tafel .lm3-sp-eta { display: none !important; }
+                        .lm3 .lm3-tafel .lm3-sp-pilot, .lm3-tafel .lm3-sp-dist, .lm3-tafel .lm3-sp-alt, .lm3-tafel .lm3-sp-gs, .lm3-tafel .lm3-g-akt .lm3-sp-typ, .lm3-tafel .lm3-sp-eta { display: none !important; }
                         .lm3 .lm3-g-plan { grid-template-columns: minmax(0, 1fr) 96px; }
                         .lm3 .lm3-g-plan .lm3-sp-zeit { display: none; }
                         .lm3 .lm3-tafel-kopf { gap: 10px; padding: 9px 12px; }
                         .lm3 .lm3-reiter [role="tab"] { padding: 5px 7px; }
                         /* Rufzeichen vor Logo: schmal bleibt das Rufzeichen lesbar */
                         .lm3 .lm3-zeile .lm3-logo { display: none; }
+                    }
+
+
+                    /* ══ Ausfuehrliche Ansicht (5.4, Schalter „Detailed view“): alles unter .lm3--gross ══
+                       Tafel mit zwei Textzeilen und grossen Logos, darueber die Flugkachel. */
+                    .lm3--gross .lm3-unten { --lm-gr-rand: 18px; }
+                    .lm3--gross .lm3-2 { display: block; margin-top: 2px; font-size: 12.5px; font-weight: 500; color: var(--lm-text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+                    /* Reiter als Ueberschrift der Tabelle: kein Kasten, nur ein Strich auf der
+                       Tabellenlinie (Thomas 15.12.2026: grosse Knoepfe und Umrandung verworfen) */
+                    .lm3--gross .lm3-unten .lm3-reiter { align-items: flex-end; gap: 32px; padding: 20px var(--lm-gr-rand) 0; }
+                    .lm3--gross .lm3-unten .lm3-reiter [role="tab"] { margin-bottom: -1px; padding: 0 0 13px; font-size: 19px; font-weight: 700; border-radius: 0; background: none; color: var(--lm-text-2); }
+                    .lm3--gross .lm3-unten .lm3-reiter [role="tab"]:hover { color: var(--lm-text); background: none; }
+                    .lm3--gross .lm3-unten .lm3-reiter [role="tab"][aria-selected="true"] { color: var(--lm-text); background: none; box-shadow: inset 0 -3px 0 var(--lm-akzent); }
+                    .lm3--gross .lm3-tabzahl { margin-left: 5px; font-size: 13px; padding: 2px 9px; vertical-align: 2px; }
+                    .lm3--gross .lm3-unten .lm3-reiter > .lm3-punkt { order: 2; margin: 0 0 22px auto; }
+                    .lm3--gross .lm3-unten .lm3-filter { order: 3; margin: 0 0 10px -18px; }
+                    .lm3--gross .lm3-filter select { font-size: 14px; padding: 7px 10px; max-width: 190px; }
+                    .lm3--gross .lm3-unten .lm3-thead { background: var(--lm-flaeche); }
+                    .lm3-tab-kurz { display: none; }
+                    .lm3--gross .lm3-unten .lm3-thead { font-size: 12px; padding: 9px var(--lm-gr-rand); }
+                    .lm3--gross .lm3-unten .lm3-zeile { padding: 12px var(--lm-gr-rand); min-height: 68px; font-size: 17px; }
+                    .lm3--gross .lm3-unten .lm3-flug { gap: 14px; }
+                    .lm3--gross .lm3-fn { min-width: 0; }
+                    .lm3--gross .lm3-fn b { display: block; font-size: 18px; white-space: nowrap; }
+                    .lm3--gross .lm3-unten .lm3-logo { width: 104px; height: 42px; flex-basis: 104px; padding: 5px 8px; border-radius: 7px; font-size: 17px; }
+                    .lm3--gross .lm3-unten .lm3-pille { font-size: 14px; padding: 4px 11px 4px 9px; }
+                    .lm3--gross .lm3-zeile > .lm3-sp-dist { display: grid; grid-template-columns: auto minmax(40px, 1fr); align-items: center; gap: 0 10px; }
+                    .lm3--gross .lm3-sp-dist .lm3-2 { grid-column: 1 / -1; }
+                    .lm3--gross .lm3-fort { max-width: none; height: 6px; border-radius: 3px; }
+                    .lm3--gross .lm3-unten .lm3-leer { padding: 28px 16px; font-size: 15px; }
+                    .lm3--gross .lm3-unten .lm3-tafel { --lm-sp: minmax(250px, 1.5fr) minmax(170px, 1.5fr) 82px 112px 92px minmax(150px, 1fr) 72px 124px minmax(124px, 1fr); }
+                    .lm3--gross .lm3-unten .lm3-g-akt, .lm3--gross .lm3-unten .lm3-g-plan { column-gap: 14px; }
+                    .lm3--gross .lm3-unten .lm3-g-plan { grid-template-columns: minmax(250px, 1.5fr) minmax(190px, 1.6fr) 110px 110px 84px 84px minmax(130px, 1fr); }
+                    /* Wird es enger, fallen Spalten weg; ihre Werte stehen in der Kachel */
+                    @container lmmitte (max-width: 1329px) {
+                        .lm3--gross .lm3-unten .lm3-tafel { --lm-sp: minmax(226px, 1.4fr) minmax(124px, 1fr) 104px 84px minmax(136px, 1fr) 66px 124px minmax(106px, .8fr); }
+                        .lm3--gross .lm3-unten .lm3-g-akt .lm3-sp-typ { display: none !important; }
+                    }
+                    @container lmmitte (max-width: 1115px) {
+                        .lm3--gross .lm3-unten .lm3-tafel { --lm-sp: minmax(232px, 1.4fr) minmax(118px, 1fr) 100px minmax(130px, 1fr) 124px minmax(100px, .8fr); }
+                        .lm3--gross .lm3-unten .lm3-g-akt .lm3-sp-gs, .lm3--gross .lm3-unten .lm3-g-akt .lm3-sp-eta { display: none !important; }
+                        .lm3--gross .lm3-unten .lm3-g-plan { grid-template-columns: minmax(236px, 1.4fr) minmax(120px, 1fr) 100px 84px minmax(110px, .8fr); }
+                        .lm3--gross .lm3-unten .lm3-g-plan .lm3-sp-weit, .lm3--gross .lm3-unten .lm3-g-plan .lm3-sp-an { display: none !important; }
+                    }
+                    @container lmmitte (max-width: 915px) {
+                        .lm3--gross .lm3-unten .lm3-tafel { --lm-sp: minmax(190px, 1.4fr) minmax(110px, 1fr) 96px 124px; }
+                        .lm3--gross .lm3-unten .lm3-g-akt .lm3-sp-dist, .lm3--gross .lm3-unten .lm3-g-akt .lm3-sp-pilot { display: none !important; }
+                        .lm3--gross .lm3-unten .lm3-g-plan { grid-template-columns: minmax(190px, 1.4fr) minmax(110px, 1fr) 90px 76px; }
+                        .lm3--gross .lm3-unten .lm3-g-plan .lm3-sp-pilot { display: none !important; }
+                        .lm3--gross .lm3-unten .lm3-logo { width: 76px; height: 34px; flex-basis: 76px; }
+                    }
+                    @container lmmitte (max-width: 600px) {
+                        .lm3--gross .lm3-unten > * { --lm-gr-rand: 12px; }
+                        .lm3--gross .lm3-unten .lm3-reiter { gap: 20px; padding-top: 14px; }
+                        .lm3--gross .lm3-unten .lm3-reiter [role="tab"] { font-size: 17px; }
+                        .lm3--gross .lm3-unten .lm3-filter { margin-left: -10px; }
+                        .lm3--gross .lm3-tabzahl { margin-left: 3px; padding: 1px 7px; }
+                        .lm3--gross .lm3-filter select { font-size: 13px; padding: 6px 4px; min-width: 76px; }
+                        .lm3-tab-lang { display: none; }
+                        .lm3-tab-kurz { display: inline; }
+                        .lm3--gross .lm3-unten .lm3-tafel { --lm-sp: minmax(0, 1fr) 84px 106px; }
+                        .lm3--gross .lm3-unten .lm3-g-akt .lm3-sp-alt { display: none !important; }
+                        .lm3--gross .lm3-unten .lm3-g-plan { grid-template-columns: minmax(0, 1fr) 84px 60px; }
+                        .lm3--gross .lm3-unten .lm3-g-plan .lm3-sp-typ { display: none !important; }
+                        .lm3--gross .lm3-unten .lm3-g-plan .lm3-sp-zeit { display: block !important; }
+                        .lm3--gross .lm3-unten .lm3-g-akt, .lm3--gross .lm3-unten .lm3-g-plan { column-gap: 8px; }
+                        .lm3--gross .lm3-unten .lm3-zeile { font-size: 14px; padding: 10px 12px; }
+                        .lm3--gross .lm3-unten .lm3-thead { padding: 8px 12px; }
+                        .lm3--gross .lm3-fn b { font-size: 15.5px; }
+                        .lm3--gross .lm3-unten .lm3-pille { font-size: 12px; padding: 3px 8px; }
+                    }
+
+                    /* Flugkachel */
+                    .lm3-kachel { border-bottom: 1px solid var(--lm-linie); }
+                    .lm3-kachel[hidden] { display: none; }
+                    .lm3-k-kopf { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 22px; padding: 12px var(--lm-gr-rand); background: var(--lm-flaeche-2); border-bottom: 1px solid var(--lm-linie); }
+                    .lm3-k-logo { display: flex; align-items: center; justify-content: center; width: 148px; height: 54px; padding: 7px 12px; border-radius: 8px; background: #fff; box-shadow: inset 0 0 0 1px rgba(16,28,46,.1); }
+                    .lm3-k-logo img { max-width: 100%; max-height: 100%; object-fit: contain; display: block; }
+                    .lm3-k-wer { min-width: 0; }
+                    .lm3-k-wer b { display: block; font-size: 21px; line-height: 1.2; font-weight: 750; }
+                    .lm3-k-wer span { font-size: 13.5px; color: var(--lm-text-2); }
+                    .lm3-k-pilot { padding-left: 22px; border-left: 1px solid var(--lm-linie); }
+                    .lm3-k-pilot b { font-size: 17px; line-height: 1.45; }
+                    .lm3-k-rechts { margin-left: auto; display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+                    .lm3-k-rechts .lm3-pille { font-size: 14px; padding: 5px 12px 5px 10px; }
+                    .lm3-k-alter { font-size: 13px; color: var(--lm-text-2); margin-right: 6px; }
+                    .lm3-k-rechts .lm3-knopf { display: inline-flex; align-items: center; min-height: 34px; padding: 4px 13px; font-size: 13.5px; text-decoration: none; }
+                    .lm3-k-rechts .lm3-knopf:hover { border-color: var(--lm-akzent); }
+                    .lm3-k-weg { display: grid; grid-template-columns: minmax(110px, auto) minmax(0, 1fr) minmax(110px, auto); align-items: center; gap: 26px; padding: 14px var(--lm-gr-rand) 10px; }
+                    .lm3-k-ort b { display: block; font-size: 26px; line-height: 1.1; font-weight: 800; letter-spacing: .02em; }
+                    .lm3-k-ort span { font-size: 13px; color: var(--lm-text-2); }
+                    .lm3-k-ort.ist-ziel { text-align: right; }
+                    .lm3-k-balken { height: 8px; border-radius: 4px; background: var(--lm-linie); overflow: hidden; }
+                    .lm3-k-balken i { display: block; height: 100%; border-radius: 4px; background: var(--ph, var(--lm-akzent)); }
+                    .lm3-k-zahlen { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 2px 16px; margin-top: 7px; font-size: 14px; color: var(--lm-text-2); }
+                    .lm3-k-zahlen b { color: var(--lm-text); }
+                    .lm3-k-werte { display: flex; flex-wrap: wrap; gap: 12px 30px; margin: 0; padding: 12px var(--lm-gr-rand) 14px; border-top: 1px solid var(--lm-linie); }
+                    .lm3-k-werte > * { min-width: 66px; }
+                    .lm3-k-werte dt { margin: 0 0 1px; font-size: 12px; font-weight: 600; color: var(--lm-text-2); }
+                    .lm3-k-werte dd { margin: 0; font-size: 18px; font-weight: 700; white-space: nowrap; }
+                    .lm3-kachel .lm3-badges { gap: 6px; padding: 0 var(--lm-gr-rand) 14px; }
+                    .lm3-kachel .lm3-badge { font-size: 12.5px; padding: 3px 9px; }
+                    .lm3-kachel .lm3-flag { margin: 0; font-size: 12.5px; }
+                    @container lmmitte (max-width: 760px) {
+                        .lm3-k-pilot { padding-left: 0; border-left: 0; }
+                        .lm3-k-rechts { margin-left: 0; }
+                        .lm3-k-weg { grid-template-columns: 1fr 1fr; gap: 8px 16px; }
+                        .lm3-k-linie { grid-column: 1 / -1; grid-row: 2; }
+                        .lm3-k-werte { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 12px 16px; }
+                        .lm3-k-werte > .lm3-k-2 { grid-column: span 2; }
+                        .lm3-k-logo { width: 112px; height: 44px; }
+                    }
+                    @container lmmitte (max-width: 520px) {
+                        .lm3-k-kopf { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px 12px; padding-top: 10px; padding-bottom: 10px; }
+                        .lm3-k-logo { width: 92px; height: 38px; padding: 5px 8px; }
+                        .lm3-k-wer b { font-size: 18px; }
+                        .lm3-k-wer span { font-size: 12.5px; }
+                        .lm3-k-pilot, .lm3-k-rechts { grid-column: 1 / -1; }
+                        .lm3-k-pilot { display: flex; align-items: baseline; gap: 8px; }
+                        .lm3-k-pilot b { font-size: 15px; }
+                        .lm3-k-rechts .lm3-knopf { min-height: 40px; }
+                        .lm3-k-weg { align-items: start; padding-top: 10px; }
+                        .lm3-k-ort b { font-size: 21px; }
+                        .lm3-k-ort span { display: block; font-size: 12px; line-height: 1.3; }
+                        .lm3-k-werte { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px 10px; padding-top: 10px; padding-bottom: 10px; }
+                        .lm3-k-werte dd { font-size: 14.5px; }
                     }
 
                     /* ── Werkzeuge (oben rechts): eine Knopfgruppe ── */
@@ -305,7 +431,7 @@
                     .lm3-regler label { margin: 0; }
                     .lm3-regler input { flex: 1 1 auto; min-width: 0; accent-color: var(--lm-akzent); }
                     .lm3-hinweis { margin: 8px 0 0; font-size: 11px; color: var(--lm-text-2); }
-                    .lm3 #weather-unavailable-note { margin-top: 8px; font-size: 11.5px; line-height: 1.4; }
+                    .lm3 #weather-unavailable-note { color: var(--lm-text-2); margin-top: 8px; font-size: 11.5px; line-height: 1.4; }
                     .lm3 .map-network-legend { border-top-color: var(--lm-linie); }
                     .lm3 .map-network-legend-label { color: var(--lm-text-2); }
 
@@ -441,15 +567,10 @@
                     .lm3.ist-dunkel .vatsim-popup [style*="solid #f0f0f0"], .lm3.ist-dunkel .vatsim-popup [style*="solid #eee"] { border-bottom-color: var(--lm-linie) !important; }
                     .lm3.ist-dunkel .vatsim-popup [style*="dashed #"] { border-top-color: var(--lm-linie) !important; }
                     /* ── uebernommen: Wetterebenen, Netz-Legende, VATSIM/IVAO-Popups ── */
-                    .owm-clouds-layer,
-                    .owm-precip-layer,
-                    .owm-storms-layer,
-                    .owm-wind-layer,
-                    .owm-temp-layer,
-                    .owm-thunder-layer {
-                        mix-blend-mode: multiply;
-                        filter: contrast(3) saturate(4) brightness(0.8);
-                    }
+                    /* Wolken kommen weiss: auf hellen Karten unsichtbar, dort grau abdunkeln */
+                    .lm3:not([data-grundkarte="dark"]):not([data-grundkarte="satellite"]) .owm-clouds-layer { filter: brightness(.5); }
+                    .lm3:not([data-grundkarte="dark"]):not([data-grundkarte="satellite"]) .owm-precip-layer { filter: brightness(.8) saturate(1.6); }
+                    .lm3[data-grundkarte="dark"] .owm-precip-layer { filter: brightness(1.35); }
 
                     .map-network-legend {
                         margin-top: 8px;
