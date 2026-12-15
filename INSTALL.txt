@@ -9,6 +9,8 @@ Changed in v5.4.0:
 - Weather layers (clouds, wind, temperature, pressure, combined) load again
   on servers that limit requests; tiles are cached even without a phpVMS
   cache; no layer switches itself off for good.
+- New windows for towers, ATIS, sectors and network pilots (VATSIM and
+  IVAO): large frequency, full ATIS text, dark mode.
 - New option Admin -> LiveMap -> "Detailed view" (off by default): large
   rows below the map and a flight panel that always shows all live values.
 

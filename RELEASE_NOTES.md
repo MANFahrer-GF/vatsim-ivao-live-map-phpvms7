@@ -24,6 +24,7 @@ Release date: 2026-12-15
 2. The theme file `live_map.blade.php` stays as it is.
 3. Admin → Maintenance → *Clear all caches*.
 4. Optional: Admin → LiveMap → *Detailed view*.
+5. Delete `modules/LiveMap_old` once the site works.
 
 Install ZIP attached: `LiveMap-full-package-v5.4.0.zip`.
 
@@ -49,5 +50,6 @@ Install ZIP attached: `LiveMap-full-package-v5.4.0.zip`.
 2. Die Theme-Datei `live_map.blade.php` bleibt, wie sie ist.
 3. Admin → Maintenance → *Clear all caches*.
 4. Nach Wunsch: Admin → LiveMap → *Detailed view*.
+5. `modules/LiveMap_old` löschen, sobald die Seite läuft.
 
 Installations-ZIP im Anhang: `LiveMap-full-package-v5.4.0.zip`.

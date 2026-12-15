@@ -1126,7 +1126,7 @@
                 de: { sender: 'Kennung', seit: 'online seit', oben: 'Oberer Luftraum', anflug: 'Anflugkontrolle', flugzeug: 'Flugzeug', hoehe: 'Höhe', kurs: 'Kurs', pilot: 'Pilot' },
                 en: { sender: 'ID', seit: 'online for', oben: 'Upper airspace', anflug: 'Approach control', flugzeug: 'Aircraft', hoehe: 'Altitude', kurs: 'Heading', pilot: 'Pilot' }
             };
-            var STELLEN = { 0: ['OBS', '#66727f'], 2: ['DEL', '#2471a3'], 3: ['GND', '#b9480a'], 4: ['TWR', '#c0392b'], 5: ['APP', '#1e7e45'], 6: ['CTR', '#117a65'] };
+            var STELLEN = { 0: ['OBS', '#66727f'], 1: ['FSS', '#117a65'], 2: ['DEL', '#2471a3'], 3: ['GND', '#b9480a'], 4: ['TWR', '#c0392b'], 5: ['APP', '#1e7e45'], 6: ['CTR', '#117a65'] };
             function fensterKopf(titel, unter, netz) {
                 return '<header class="lm3-f-kopf"><b>' + h(titel) + '</b><span class="lm3-f-netz' + (netz === 'IVAO' ? ' ist-ivao' : '') + '">' + h(netz) + '</span>' +
                     (unter ? '<span class="lm3-f-unter">' + h(unter) + '</span>' : '') + '</header>';
@@ -1193,7 +1193,8 @@
                         fensterOffen = null;
                         var p = ebene.getPopup();
                         p.options.autoPan = false;
-                        ebene.openPopup(o.ort);
+                        // Netz-Piloten fliegen weiter: das Fenster haengt am Marker; Flaechen haben nur die Klickstelle
+                        ebene.openPopup(ebene.getLatLng ? ebene.getLatLng() : o.ort);
                         p.options.autoPan = true;
                         var rumpf = p.getElement() && p.getElement().querySelector('.lm3-f-rumpf');
                         if (rumpf) rumpf.scrollTop = o.rollen;
@@ -1904,7 +1905,7 @@
                         .then(function () {
                             abrufLaeuft = false;
                             zustand.geplant = LM3.geplanteOhneAktive(geplanteAusBuchungen(), zustand.fluege);
-                            if (zustand.auswahl && !findeFlug(zustand.auswahl)) schliesseDetail();
+                            if (zustand.auswahl && !(el.kachel ? sichtbareFluege() : zustand.fluege).some(function (f) { return f.id === zustand.auswahl; })) schliesseDetail();
                             zeichneAlles();
                         });
                 }
@@ -2133,6 +2134,7 @@
 
                 // ── Auswahl, Spur, Route ──
                 function waehle(id, ausListe) {
+                    map.closePopup();   // sonst haelt ein vergessenes Lotsen-Fenster das Folgen an
                     zustand.auswahl = id;
                     // Auf der Karte gewaehlt, waehrend „Geplant“ offen ist: zurueck zur Liste dieses Fluges
                     if (el.kachel && zustand.tab !== 'aktiv') setzeTab('aktiv');
@@ -2426,7 +2428,7 @@
                     zustand.folgen = !!an;
                     syncFolgenKnopf();
                     zeichneDetail();
-                    if (zustand.folgen) folge(true);
+                    if (zustand.folgen) { map.closePopup(); folge(true); }
                 }
                 function syncFolgenKnopf() {
                     if (!el.folgen) return;

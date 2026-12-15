@@ -852,3 +852,20 @@ test('Fenster der Lotsen: ein Aufbau fuer beide Netze, alles Fremde maskiert, Fr
   assert.ok(!pilot.includes('<img') && pilot.includes('35.000 ft') && pilot.includes('0°') && !pilot.includes('GS'));
   assert.ok(!/vatsim-popup/.test(skript));
 });
+
+test('Offenes Fenster: Netz-Pilot haengt am Marker, Sektor an der Klickstelle; Waehlen und Folgen schliessen es', () => {
+  const hol = (von, bis) => { const i = skript.indexOf(von); assert.ok(i > 0, von); return skript.slice(i, skript.indexOf(bis, i)); };
+  const c = { window: { innerWidth: 1400 }, Date };
+  vm.runInNewContext(hol('var fensterOffen = null;', 'function polyCenter(') + '; this.merke = merkeFenster; this.fenster = fenster;', c);
+  const ebene = (marker) => {
+    const e = { popup: null, bindPopup(h, o) { e.popup = { options: o, getElement: () => null }; }, getPopup: () => e.popup, once(_, f) { e.add = f; }, openPopup(o) { e.ort = o; } };
+    if (marker) e.getLatLng = () => marker;
+    return e;
+  };
+  const offen = (k) => c.merke({ _popup: { isOpen: () => true, options: { schluessel: k }, getElement: () => null, getLatLng: () => 'alt' } });
+  offen('VATSIM DLH1'); const pilot = ebene('neu'); c.fenster(pilot, '', 'VATSIM DLH1'); pilot.add(); assert.equal(pilot.ort, 'neu');
+  offen('VATSIM EDGG_CTR'); const sektor = ebene(null); c.fenster(sektor, '', 'VATSIM EDGG_CTR'); sektor.add(); assert.equal(sektor.ort, 'alt');
+  offen('VATSIM DLH1'); const fremd = ebene('x'); c.fenster(fremd, '', 'VATSIM DLH2'); assert.equal(fremd.add, undefined);
+  assert.match(hol('function waehle(id, ausListe) {', 'holeSpur(id);'), /map\.closePopup\(\)/);
+  assert.match(hol('function setzeFolgen(an) {', 'function syncFolgenKnopf'), /map\.closePopup\(\); folge\(true\)/);
+});
