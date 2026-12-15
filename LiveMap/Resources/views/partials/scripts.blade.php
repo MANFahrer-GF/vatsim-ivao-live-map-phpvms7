@@ -1984,6 +1984,8 @@
                 });
 
                 function zeichneListe() {
+                    // Der Flug in der Flugkachel ist auch ohne Klick in der Tafel markiert
+                    zustand.gezeigt = el.kachel ? (kachelFlug() || {}).id : null;
                     if (!el.liste) return;
                     var scroll = el.liste.scrollTop;
                     el.liste.textContent = '';
@@ -2015,7 +2017,7 @@
                     var sc = LM3.sharedCockpitText(f.shared_cockpit, LM_SPRACHE);
                     var b = document.createElement('button');
                     b.type = 'button';
-                    b.className = 'lm3-zeile lm3-g-akt' + (zustand.auswahl === f.id ? ' ist-gewaehlt' : '') + (f.status === 'offline' ? ' ist-offline' : '');
+                    b.className = 'lm3-zeile lm3-g-akt' + (zustand.auswahl === f.id || zustand.gezeigt === f.id ? ' ist-gewaehlt' : '') + (f.status === 'offline' ? ' ist-offline' : '');
                     b.setAttribute('role', 'listitem');
                     b.style.setProperty('--ph', LM3.phaseColor(phase));
                     b.innerHTML =

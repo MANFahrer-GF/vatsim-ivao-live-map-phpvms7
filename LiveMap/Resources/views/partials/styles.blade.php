@@ -343,7 +343,7 @@
                     .lm3-k-balken i { display: block; height: 100%; border-radius: 4px; background: var(--ph, var(--lm-akzent)); }
                     .lm3-k-zahlen { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 2px 16px; margin-top: 7px; font-size: 14px; color: var(--lm-text-2); }
                     .lm3-k-zahlen b { color: var(--lm-text); }
-                    .lm3-k-werte { display: flex; flex-wrap: wrap; gap: 12px 30px; margin: 0; padding: 12px var(--lm-gr-rand) 14px; border-top: 1px solid var(--lm-linie); }
+                    .lm3-k-werte { display: flex; flex-wrap: wrap; gap: 12px 22px; margin: 0; padding: 12px var(--lm-gr-rand) 14px; border-top: 1px solid var(--lm-linie); }
                     .lm3-k-werte > * { min-width: 66px; }
                     .lm3-k-werte dt { margin: 0 0 1px; font-size: 12px; font-weight: 600; color: var(--lm-text-2); }
                     .lm3-k-werte dd { margin: 0; font-size: 18px; font-weight: 700; white-space: nowrap; }

@@ -633,6 +633,25 @@ test('Ausfuehrliche Ansicht: Zeile hat dieselben Spalten und zweite Zeilen, esca
   for (const t of ['Sky &lt;Group&gt;', 'Frankfurt – Barcelona &lt;b&gt;', 'D-&lt;i&gt;', 'Mach 0.78', '450 kt', ' von ', 'vor 0s']) assert.ok(gross.includes(t), 'fehlt: ' + t);
 });
 
+test('Ausfuehrliche Ansicht: der Flug in der Kachel ist in der Tafel markiert wie angeklickt, kompakt keiner', () => {
+  const hol = (von, bis) => { const i = skript.indexOf(von); assert.ok(i > 0, von); return skript.slice(i, skript.indexOf(bis, i)); };
+  const fluege = [{ id: 'a', pilot: '1', phase: 'CRUISE' }, { id: 'b', pilot: '2', phase: 'CRUISE' }];
+  const rendere = (kachel, auswahl) => {
+    const zeilen = [];
+    const ctx = { LM3, LM_SPRACHE: 'de', LM_T: { pilot: 'Pilot', von: '' }, Date, weg: () => null, waehle() {}, logoFuer: () => null, logoHtml: () => '',
+      cfg: { meineId: '2' }, kachelId: null, sichtbareFluege: () => fluege, findeFlug: (id) => fluege.find((f) => f.id === id),
+      zustand: { geladen: true, auswahl, fluege, geplant: [], tab: 'aktiv', flughaefen: {}, sort: { aktiv: { k: 'phase', r: 'auf' }, geplant: {} } },
+      el: { kachel, liste: { scrollTop: 0, innerHTML: '', appendChild: (z) => zeilen.push(z) } },
+      document: { createElement: () => ({ style: { setProperty() {} }, setAttribute() {}, addEventListener() {} }) } };
+    vm.runInNewContext(hol('function lmEsc(s) {', 'function lmKurzname(') + zweitHelfer(!!kachel) + hol('function zeichneListe() {', 'function zeileGeplant(') +
+      hol('function kachelFlug() {', 'function zeichneKachel() {') + '; zeichneListe();', ctx);
+    return zeilen.map((z) => z.className.includes('ist-gewaehlt'));
+  };
+  assert.deepEqual(rendere({}, null), [false, true], 'eigener Flug ohne Klick');
+  assert.deepEqual(rendere({}, 'a'), [true, false], 'Auswahl geht vor');
+  assert.deepEqual(rendere(null, null), [false, false], 'kompakt ohne Klick nichts markiert');
+});
+
 test('Kompakt: Rufzeichen-Zelle genau wie vor 5.4 (ohne Huelle, sonst kuerzt sie nicht)', () => {
   const ctx = {}; const esc = skript.slice(skript.indexOf('function lmEsc(s) {'), skript.indexOf('function lmKurzname('));
   ctx.LM3 = LM3; vm.runInNewContext(esc + zweitHelfer(false) + '; this.r = rufzeichen;', ctx);
