@@ -652,6 +652,25 @@ test('Ausfuehrliche Ansicht: der Flug in der Kachel ist in der Tafel markiert wi
   assert.deepEqual(rendere(null, null), [false, false], 'kompakt ohne Klick nichts markiert');
 });
 
+test('Ausfuehrliche Ansicht: in „Geplant“ gilt ein geplanter Flug, nie der laufende', () => {
+  const hol = (von, bis) => { const i = skript.indexOf(von); assert.ok(i > 0, von); return skript.slice(i, skript.indexOf(bis, i)); };
+  const plan = [{ id: 7, pilotId: 3, callsign: 'DLH2', zeit: '09:00' }, { id: 8, pilotId: 4, callsign: 'DLH1', zeit: '08:00' }];
+  const waehlePlan = (zustand, meineId, geplant = plan) => {
+    const c = { LM3, cfg: { meineId }, planId: null, zustand: { auswahl: 'a', geplant, sort: { geplant: { k: 'zeit', r: 'auf' } }, ...zustand } };
+    vm.runInNewContext(hol('function kachelPlan() {', 'function ortHtml(') + '; this.g = kachelPlan();', c); return c.g && c.g.id;
+  };
+  assert.equal(waehlePlan({}, null), 8, 'sonst der frueheste');
+  assert.equal(waehlePlan({}, 3), 7, 'eigener');
+  assert.equal(waehlePlan({}, 4, [{ id: 1, pilotId: 4, zeit: '20:00' }, { id: 2, pilotId: 4, zeit: '06:00' }]), 2, 'mehrere eigene: der frueheste');
+  assert.equal(waehlePlan({ plan: 8 }, 3), 8, 'angeklickter geht vor');
+  assert.equal(waehlePlan({ plan: 99 }, null), 8, 'geloeschte Buchung faellt zurueck');
+  assert.equal(waehlePlan({}, 3, []), null, 'leer');
+  const c = hol('function zeichneKachel() {', 'var pos = f.pos');
+  assert.ok(c.indexOf("zustand.tab === 'geplant'") < c.indexOf('kachelFlug()'));
+  const tab = hol('function setzeTab(tab) {', 'if (el.tabAktiv) el.tabAktiv.addEventListener');
+  assert.match(tab, /zeichneListe\(\);\s+zeichneKachel\(\);/);
+});
+
 test('Flugzeugname: lesbar, sonst das Kuerzel, nie ein Objektfeld; Hinweis nur ausfuehrlich', () => {
   const esc = skript.slice(skript.indexOf('function lmEsc(s) {'), skript.indexOf('function lmKurzname('));
   const lade = (gross) => { const c = { LM3 }; vm.runInNewContext(esc + zweitHelfer(gross) + '; this.n = flugzeugName; this.t = typHinweis;', c); return c; };

@@ -1694,7 +1694,7 @@
                     keine: 'Gerade ist niemand unterwegs.', keineFilter: 'Kein Flug in dieser Phase.',
                     keineGeplant: 'Keine geplanten Flüge.', laden: 'Flüge werden geladen …',
                     folgen: 'Folgen', folgt: 'Folgt', frei: 'Frei', alle: 'Alle Phasen', zuletzt: 'vor',
-                    schliessen: 'Schließen', stand: 'Stand', offline: 'offline', abflug: 'Abflug',
+                    schliessen: 'Schließen', stand: 'Stand', offline: 'offline', abflug: 'Abflug', ankunft: 'Ankunft', flugzeit: 'Flugzeit', strecke: 'Strecke', geplant: 'Geplant',
                     pilot: 'Pilot', crew: 'Crew', veraltet: 'Angezeigt wird der letzte bekannte Stand.', nochmal: 'Erneut versuchen',
                     flugzeug: 'Flugzeug', hoehe: 'Höhe', kurs: 'Kurs', fortschritt: 'Fortschritt', mehr: 'Mehr Werte',
                     von: '{a} von {b} nm', rest: 'Rest', aufKarte: 'Auf der Karte zeigen', treibstoff: 'Treibstoff', gewicht: 'Gewicht', kennzeichen: 'Kennzeichen',
@@ -1713,7 +1713,7 @@
                     keine: 'No one is flying right now.', keineFilter: 'No flight in this phase.',
                     keineGeplant: 'No planned flights.', laden: 'Loading flights …',
                     folgen: 'Follow', folgt: 'Following', frei: 'Free', alle: 'All phases', zuletzt: 'ago',
-                    schliessen: 'Close', stand: 'Stand', offline: 'offline', abflug: 'Departure',
+                    schliessen: 'Close', stand: 'Stand', offline: 'offline', abflug: 'Departure', ankunft: 'Arrival', flugzeit: 'Flight time', strecke: 'Distance', geplant: 'Planned',
                     pilot: 'Pilot', crew: 'Crew', veraltet: 'Showing the last known state.', nochmal: 'Try again',
                     flugzeug: 'Aircraft', hoehe: 'Altitude', kurs: 'Heading', fortschritt: 'Progress', mehr: 'More values',
                     von: '{a} of {b} nm', rest: 'To go', aufKarte: 'Show on the map', treibstoff: 'Fuel', gewicht: 'Weight', kennzeichen: 'Registration',
@@ -1838,7 +1838,12 @@
                         var o = document.createElement('option');
                         o.value = p; o.textContent = LM3.phaseLabel(p); el.phase.appendChild(o);
                     });
-                    el.phase.addEventListener('change', function () { zustand.phase = el.phase.value; zeichneListe(); zeichneMarker(); });
+                    el.phase.addEventListener('change', function () { 
+                        zustand.phase = el.phase.value;
+                        // Ausgefilterte Auswahl loesen, sonst zeigt die Kachel einen Flug, der in der Liste fehlt
+                        if (el.kachel && zustand.auswahl && !sichtbareFluege().some(function (f) { return f.id === zustand.auswahl; })) schliesseDetail();
+                        zeichneListe(); zeichneMarker(); zeichneKachel();
+                    });
                 }
                 function setzeTab(tab) {
                     zustand.tab = tab;
@@ -1848,6 +1853,7 @@
                     if (el.kopfAktiv) el.kopfAktiv.hidden = tab !== 'aktiv';
                     if (el.kopfGeplant) el.kopfGeplant.hidden = tab !== 'geplant';
                     zeichneListe();
+                    zeichneKachel();
                 }
                 if (el.tabAktiv) el.tabAktiv.addEventListener('click', function () { setzeTab('aktiv'); });
                 if (el.tabGeplant) el.tabGeplant.addEventListener('click', function () { setzeTab('geplant'); });
@@ -1857,6 +1863,7 @@
                     var roh = (typeof VA_USER_BIDS !== 'undefined' && Array.isArray(VA_USER_BIDS)) ? VA_USER_BIDS : [];
                     return roh.map(function (b) {
                         return {
+                            id: b._bidId, pilotId: b._bidUserId,
                             callsign: ((b.airline && b.airline.icao) || '') + (b.flight_number || ''),
                             logo: b.airline && b.airline.logo ? b.airline.logo : null,
                             dep: (b.dpt_airport && (b.dpt_airport.icao || b.dpt_airport.id)) || b.dpt_airport_id || null,
@@ -1990,8 +1997,8 @@
                 });
 
                 function zeichneListe() {
-                    // Der Flug in der Flugkachel ist auch ohne Klick in der Tafel markiert
-                    zustand.gezeigt = el.kachel ? (kachelFlug() || {}).id : null;
+                    // Die Flugkachel zeigt immer den markierten Flug der gewaehlten Liste, auch ohne Klick
+                    zustand.gezeigt = el.kachel ? ((zustand.tab === 'geplant' ? kachelPlan() : kachelFlug()) || {}).id : null;
                     if (!el.liste) return;
                     var scroll = el.liste.scrollTop;
                     el.liste.textContent = '';
@@ -2045,15 +2052,20 @@
                     b.addEventListener('click', function () { waehle(f.id, true); });
                     return b;
                 }
+                function flugzeitText(m) { return m ? Math.floor(m / 60) + ':' + ('0' + m % 60).slice(-2) + ' h' : ''; }
                 function zeileGeplant(g) {
-                    var d = document.createElement('div');
-                    d.className = 'lm3-zeile lm3-g-plan';
+                    var d = document.createElement(gross ? 'button' : 'div');
+                    if (gross) {
+                        d.type = 'button';
+                        d.addEventListener('click', function () { zustand.plan = g.id; zeichneListe(); zeichneKachel(); kachelInsBild(); });
+                    }
+                    d.className = 'lm3-zeile lm3-g-plan' + (gross && zustand.gezeigt === g.id ? ' ist-gewaehlt' : '');
                     d.setAttribute('role', 'listitem');
                     d.innerHTML =
                         '<span class="lm3-flug">' + logoHtml(logoFuer(g), '', g.callsign) + rufzeichen(g.callsign || '—', g.callsign) + '</span>' +
                         '<span>' + lmEsc(g.dep || '?') + ' <span class="lm3-pfeil">›</span> ' + lmEsc(g.arr || '?') + zweit([g.depName, g.arrName].filter(Boolean).join(' – ')) + '</span>' +
                         (gross ? '<span class="lm3-sp-typ"' + typHinweis(g.typ) + '>' + lmEsc(g.typ) + zweit(g.reg) + '</span>' +
-                            '<span class="lm3-sp-weit">' + (g.nm ? lmEsc(LM3.zahl(g.nm, LM_SPRACHE)) + ' nm' : '') + zweit(g.minuten ? Math.floor(g.minuten / 60) + ':' + ('0' + g.minuten % 60).slice(-2) + ' h' : '') + '</span>' : '') +
+                            '<span class="lm3-sp-weit">' + (g.nm ? lmEsc(LM3.zahl(g.nm, LM_SPRACHE)) + ' nm' : '') + zweit(flugzeitText(g.minuten)) + '</span>' : '') +
                         '<span class="lm3-sp-zeit">' + lmEsc(g.zeit || '') + '</span>' +
                         (gross ? '<span class="lm3-sp-an">' + lmEsc(g.an) + '</span>' : '') +
                         '<span class="lm3-sp-pilot">' + lmEsc(g.pilot) + '</span>';
@@ -2118,6 +2130,8 @@
                 // ── Auswahl, Spur, Route ──
                 function waehle(id, ausListe) {
                     zustand.auswahl = id;
+                    // Auf der Karte gewaehlt, waehrend „Geplant“ offen ist: zurueck zur Liste dieses Fluges
+                    if (el.kachel && zustand.tab !== 'aktiv') setzeTab('aktiv');
                     var f = findeFlug(id);
                     spurDaten = { id: id, spur: [], route: [] };
                     spurEbene.clearLayers();
@@ -2126,10 +2140,7 @@
                     if (schmal()) { setzeTafel(false); schliesseKaesten(); }
                     zeichneListe(); zeichneMarker(); zeichneDetail();
                     // Aus der Tafel gewaehlt und die Flugkachel liegt ausserhalb: ins Bild holen
-                    if (ausListe && el.kachel && !el.kachel.hidden) {
-                        var kr = el.kachel.getBoundingClientRect();
-                        if (kr.top < 60 || kr.top > window.innerHeight - 150) el.kachel.scrollIntoView({ block: 'center' });
-                    }
+                    if (ausListe) kachelInsBild();
                     // Breit: neuer Flug zeigt das ganze Detail; passt ein offener Kasten
                     // nicht mehr daneben, geht der Kasten zu (nichts abgeschnitten).
                     if (!schmal() && el.detail) { el.detail.classList.remove('ist-klein'); if (!rechtsPasst()) schliesseKaesten(); }
@@ -2141,6 +2152,11 @@
                     holeSpur(id);
                     if (spurTimer) clearInterval(spurTimer);
                     spurTimer = setInterval(function () { if (!document.hidden) holeSpur(id); }, 30000);
+                }
+                function kachelInsBild() {
+                    if (!el.kachel || el.kachel.hidden) return;
+                    var kr = el.kachel.getBoundingClientRect();
+                    if (kr.top < 60 || kr.top > window.innerHeight - 150) el.kachel.scrollIntoView({ block: 'center' });
                 }
                 function schliesseDetail() {
                     zustand.auswahl = null;
@@ -2227,23 +2243,54 @@
                 // ── Ausfuehrliche Ansicht: breite Flugkachel unter der Karte, immer offen ──
                 // Ohne Auswahl zeigt sie den eigenen Flug, sonst bleibt sie bei dem Flug, der
                 // schon drin steht, sonst der erste der Tafel. Die Karte bewegt sich dadurch nicht.
-                var kachelId = null;
+                var kachelId = null, planId = null;
                 function kachelFlug() {
-                    var da = zustand.fluege.filter(function (f) { return f.status !== 'offline'; });
+                    var da = sichtbareFluege().filter(function (f) { return f.status !== 'offline'; });
                     var f = zustand.auswahl ? findeFlug(zustand.auswahl) : null;
                     if (!f) f = LM3.eigenerFlug(da, cfg.meineId, cfg.meinName);
                     if (!f) f = da.filter(function (x) { return x.id === kachelId; })[0];
                     if (!f) f = LM3.sortiereNach(da, 'phase', 'auf', weg)[0];
                     return f || null;
                 }
+                // Geplant: angeklickter, sonst eigener, sonst der bisher gezeigte, sonst der naechste nach Abflugzeit
+                function kachelPlan() {
+                    var da = LM3.sortiereNach(zustand.geplant, 'zeit', 'auf', null), per = function (feld, wert) { return wert == null ? null : da.filter(function (g) { return String(g[feld]) === String(wert); })[0]; };
+                    var g = per('id', zustand.plan) || per('pilotId', cfg.meineId) || per('id', planId) || da[0] || null;
+                    planId = g ? g.id : null;
+                    return g;
+                }
+                function ortHtml(icao, name, stand, rechts) {
+                    return '<div class="lm3-k-ort' + (rechts ? ' ist-ziel' : '') + '"><b>' + lmEsc(icao || '?') + '</b><span>' + lmEsc([name, stand ? LM_T.stand + ' ' + stand : ''].filter(Boolean).join(' · ')) + '</span></div>';
+                }
+                function kachelWer(callsign, logo, typ, reg, pilot, pilotZusatz) {
+                    var logoUrl = safeAssetUrl(logo), name = flugzeugName(typ) || reg;
+                    return (logoUrl ? '<span class="lm3-k-logo"><img src="' + lmEsc(logoUrl) + '" alt="" onerror="this.parentNode.remove()"></span>' : '') +
+                        '<div class="lm3-k-wer"><b>' + lmEsc(callsign) + '</b><span>' + lmEsc(airlineName(callsign)) + '</span></div>' +
+                        (name ? '<div class="lm3-k-wer lm3-k-pilot"><b>' + lmEsc(name) + '</b><span>' +
+                            lmEsc([typ, reg].filter(function (x) { return x && x !== name; }).join(' · ')) + '</span></div>' : '') +
+                        '<div class="lm3-k-wer lm3-k-pilot"><b>' + lmEsc(pilot) + '</b><span>' + lmEsc(pilotZusatz) + '</span></div>';
+                }
+                function zeichnePlanKachel() {
+                    var g = kachelPlan();
+                    el.kachel.hidden = !g;
+                    el.kachel.style.removeProperty('--ph');
+                    if (!g) { el.kachel.innerHTML = ''; return; }
+                    el.kachel.innerHTML =
+                        '<header class="lm3-k-kopf">' + kachelWer(g.callsign || '—', logoFuer(g), g.typ, g.reg, g.pilot, '') +
+                          '<div class="lm3-k-rechts"><span class="lm3-pille">' + lmEsc(LM_T.geplant) + '</span></div></header>' +
+                        '<div class="lm3-k-weg">' + ortHtml(g.dep, g.depName) + '<div class="lm3-k-linie"><div class="lm3-k-balken"></div></div>' + ortHtml(g.arr, g.arrName, null, true) + '</div>' +
+                        '<dl class="lm3-k-werte">' + zelle(LM_T.abflug, g.zeit) + zelle(LM_T.ankunft, g.an) + zelle(LM_T.flugzeit, flugzeitText(g.minuten)) +
+                          zelle(LM_T.strecke, g.nm ? LM3.zahl(g.nm, LM_SPRACHE) + ' nm' : null) + '</dl>';
+                }
                 function zeichneKachel() {
                     if (!el.kachel) return;
+                    if (zustand.tab === 'geplant') { zeichnePlanKachel(); return; }
                     var f = kachelFlug();
                     kachelId = f ? f.id : null;
                     if (!f) { el.kachel.hidden = true; el.kachel.innerHTML = ''; return; }
                     var pos = f.pos || {}, w = weg(f), phase = LM3.phaseForDisplay(f.phase, f.shadow_segment);
                     var dep = zustand.flughaefen[f.dep] || {}, arr = zustand.flughaefen[f.arr] || {};
-                    var gewaehlt = zustand.auswahl === f.id, logoUrl = safeAssetUrl(logoFuer(f));
+                    var gewaehlt = zustand.auswahl === f.id;
                     var eta = LM3.etaFuerFlug(f, w, Date.now());
                     var rund = function (v, einheit) { return v != null ? LM3.zahl(Math.round(v), LM_SPRACHE) + einheit : null; };
                     // Werte, die die Quelle nicht liefert, fehlen — keine Striche
@@ -2260,22 +2307,14 @@
                         zelle('QNH', pos.qnh_hpa != null ? LM3.fmtQnhBoth(pos.qnh_hpa) : null, 'lm3-k-2') +
                         zelle(LM_T.treibstoff, pos.fuel_total_kg != null ? LM3.tonnen(pos.fuel_total_kg) + ' t' : null) +
                         zelle(LM_T.gewicht, pos.total_weight_kg != null ? LM3.tonnen(pos.total_weight_kg) + ' t' : null);
-                    var ort = function (icao, name, stand, rechts) {
-                        return '<div class="lm3-k-ort' + (rechts ? ' ist-ziel' : '') + '"><b>' + lmEsc(icao || '?') + '</b><span>' + lmEsc([name, stand ? LM_T.stand + ' ' + stand : ''].filter(Boolean).join(' · ')) + '</span></div>';
-                    };
                     var systemZeile = systeme(pos) + warnungen(pos);
                     el.kachel.style.setProperty('--ph', LM3.phaseColor(phase));
                     // Jede Abfrage zeichnet neu: der Tastaturfokus bleibt auf seinem Knopf
                     var fokus = el.kachel.contains(document.activeElement) ? document.activeElement.getAttribute('data-k') : null;
                     el.kachel.innerHTML =
                         '<header class="lm3-k-kopf">' +
-                          (logoUrl ? '<span class="lm3-k-logo"><img src="' + lmEsc(logoUrl) + '" alt="" onerror="this.parentNode.remove()"></span>' : '') +
-                          '<div class="lm3-k-wer"><b>' + lmEsc(f.callsign || (LM_T.pilot + ' ' + f.pilot)) + '</b><span>' +
-                            lmEsc(airlineName(f.callsign)) + '</span></div>' +
-                          (f.aircraft_icao || f.registration ? '<div class="lm3-k-wer lm3-k-pilot"><b>' + lmEsc(flugzeugName(f.aircraft_icao) || f.registration) + '</b><span>' +
-                            lmEsc([f.aircraft_icao, f.registration].filter(function (x) { return x && x !== (flugzeugName(f.aircraft_icao) || f.registration); }).join(' · ')) + '</span></div>' : '') +
-                          '<div class="lm3-k-wer lm3-k-pilot"><b>' + lmEsc(f.pilot_name || '') + '</b><span>' +
-                            lmEsc([LM3.sharedCockpitText(f.shared_cockpit, LM_SPRACHE), womit(f)].filter(Boolean).join(' · ')) + '</span></div>' +
+                          kachelWer(f.callsign || (LM_T.pilot + ' ' + f.pilot), logoFuer(f), f.aircraft_icao, f.registration, f.pilot_name || '',
+                            [LM3.sharedCockpitText(f.shared_cockpit, LM_SPRACHE), womit(f)].filter(Boolean).join(' · ')) +
                           '<div class="lm3-k-rechts"><span class="lm3-pille">' + lmEsc(f.status === 'offline' ? LM_T.offline : LM3.phaseLabel(phase)) + '</span>' +
                             '<span class="lm3-k-alter">' + lmEsc(altersText(f)) + '</span>' +
                             (safeUrl(f.pirep_url) ? '<a class="lm3-knopf" href="' + lmEsc(safeUrl(f.pirep_url)) + '">PIREP</a>' : '') +
@@ -2285,11 +2324,11 @@
                                 : '<button type="button" class="lm3-knopf" data-k="karte">' + lmEsc(LM_T.aufKarte) + '</button>') +
                           '</div>' +
                         '</header>' +
-                        '<div class="lm3-k-weg">' + ort(f.dep, dep.name, f.dep_gate) +
+                        '<div class="lm3-k-weg">' + ortHtml(f.dep, dep.name, f.dep_gate) +
                           '<div class="lm3-k-linie">' + (w ? '<div class="lm3-k-balken"><i style="width:' + Math.round(w.anteil * 100) + '%"></i></div>' +
                             '<div class="lm3-k-zahlen"><span>' + lmEsc(LM_T.von.replace('{a}', LM3.zahl(Math.round(w.geflogen), LM_SPRACHE)).replace('{b}', LM3.zahl(Math.round(w.gesamt), LM_SPRACHE))) + '</span>' +
                             '<span>' + lmEsc(LM_T.rest) + ' <b>' + lmEsc(LM3.zahl(Math.round(w.rest), LM_SPRACHE)) + ' nm</b>' + (eta ? ' · ETA <b>' + lmEsc(eta) + '</b>' : '') + '</span></div>' : '') + '</div>' +
-                          ort(f.arr, arr.name, f.arr_gate, true) + '</div>' +
+                          ortHtml(f.arr, arr.name, f.arr_gate, true) + '</div>' +
                         '<dl class="lm3-k-werte">' + werte + '</dl>' +
                         (systemZeile ? '<div class="lm3-badges">' + systemZeile + '</div>' : '');
                     el.kachel.hidden = false;

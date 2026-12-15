@@ -116,9 +116,6 @@
     </div>
     @if($lmTafelUnten)
         <div class="lm3-unten">
-            @if($lmAusfuehrlich)
-                <section class="lm3-kachel" id="lm3-kachel" aria-label="{{ $lmDe ? 'Flugdaten live' : 'Live flight data' }}" hidden></section>
-            @endif
             @include('livemap::partials.tafel')
         </div>
     @endif

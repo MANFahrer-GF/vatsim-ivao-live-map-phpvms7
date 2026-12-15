@@ -32,11 +32,11 @@ All notable changes to this project are documented in this file.
 - **Ausführliche Ansicht (Schalter „Detailed view“, Standard aus):** nur mit der Tafel unter der
   Karte. Große Zeilen mit großem Logo und zweiter Zeile (Airline, Flughafennamen, Kennzeichen,
   Steigrate, Mach, Simulator), „Geplant“ zusätzlich mit Flugzeug, Strecke, Flugzeit und Ankunft.
-  Darüber zeigt eine Flugkachel ohne Klick immer alle Live-Werte: den gewählten Flug, sonst den
-  eigenen, sonst einen laufenden. Dieser Flug ist auch in der Tafel markiert. Das Flugzeug steht mit vollem Namen da („Concorde“ statt CONC). *Detailed view (option, off by default, table below the map
+  Über der Liste zeigt eine Flugkachel ohne Klick immer alle Live-Werte: den gewählten Flug, sonst den
+  eigenen, sonst einen laufenden. Dieser Flug ist auch in der Tafel markiert. Das Flugzeug steht mit vollem Namen da („Concorde“ statt CONC). Die Reiter schalten Kachel und Liste gemeinsam um: Unter „Geplant“ zeigt die Kachel einen geplanten Flug. *Detailed view (option, off by default, table below the map
   only): large rows with big logos and a second line, planned flights with aircraft, distance,
   flight time and arrival, and a flight panel that always shows all live values: the selected
-  flight, else your own, else a running one. That flight is also highlighted in the table. The aircraft is shown by its full name ("Concorde" instead of CONC).*
+  flight, else your own, else a running one. That flight is also highlighted in the table. The aircraft is shown by its full name ("Concorde" instead of CONC). The tabs switch panel and list together: under "Planned" the panel shows a planned flight.*
 
 ### Upgrade
 Nur `modules/LiveMap` tauschen, dann Admin → Maintenance → „Clear all caches“. Ohne den neuen

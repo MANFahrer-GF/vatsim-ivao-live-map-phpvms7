@@ -251,7 +251,7 @@
 
 
                     /* ══ Ausfuehrliche Ansicht (5.4, Schalter „Detailed view“): alles unter .lm3--gross ══
-                       Tafel mit zwei Textzeilen und grossen Logos, darueber die Flugkachel. */
+                       Reiter, darunter Flugkachel und Tafel mit zwei Textzeilen und grossen Logos. */
                     .lm3--gross .lm3-unten { --lm-gr-rand: 18px; }
                     .lm3--gross .lm3-2 { display: block; margin-top: 2px; font-size: 12.5px; font-weight: 500; color: var(--lm-text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
                     /* Reiter als Ueberschrift der Tabelle: kein Kasten, nur ein Strich auf der
@@ -320,7 +320,8 @@
                     }
 
                     /* Flugkachel */
-                    .lm3-kachel { border-bottom: 1px solid var(--lm-linie); }
+                    .lm3-kachel { flex: none; border-bottom: 1px solid var(--lm-linie); }
+                    .lm3--gross .lm3-zeile.lm3-g-plan { cursor: pointer; }
                     .lm3-kachel[hidden] { display: none; }
                     .lm3-k-kopf { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 22px; padding: 12px var(--lm-gr-rand); background: var(--lm-flaeche-2); border-bottom: 1px solid var(--lm-linie); }
                     .lm3-k-logo { display: flex; align-items: center; justify-content: center; width: 148px; height: 54px; padding: 7px 12px; border-radius: 8px; background: #fff; box-shadow: inset 0 0 0 1px rgba(16,28,46,.1); }

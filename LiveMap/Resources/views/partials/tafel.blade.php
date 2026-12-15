@@ -32,6 +32,10 @@
             </label>
         </div>
         <p class="lm3-meldung" id="lm3-meldung" role="status" hidden></p>
+        @if($lmTafelUnten && $lmAusfuehrlich)
+            {{-- Unter den Reitern: sie schalten Kachel und Tabelle gemeinsam um --}}
+            <section class="lm3-kachel" id="lm3-kachel" aria-label="{{ $lmDe ? 'Markierter Flug' : 'Highlighted flight' }}" hidden></section>
+        @endif
         <div class="lm3-thead lm3-g-akt" id="lm3-kopf-aktiv">
             <button type="button" class="lm3-th" data-sort="flug">{{ $lmDe ? 'Flug' : 'Flight' }}</button>
             <button type="button" class="lm3-th" data-sort="route">Route</button>
