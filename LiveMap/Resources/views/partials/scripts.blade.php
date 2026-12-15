@@ -1060,16 +1060,6 @@
                 } catch(e) { return []; }
             })();
 
-            function buildLogoHtml(callsign) {
-                if (!callsign || callsign.length < 3) return '';
-                var icao = callsign.substring(0,3).toUpperCase();
-                if (!/^[A-Z]{3}$/.test(icao)) return '';
-                var logoUrl = safeAssetUrl(AIRLINE_LOGOS[icao]);
-                if (!logoUrl) return '';
-                return '<div style="text-align:center;padding:6px 0 10px;border-bottom:1px solid #eee;margin-bottom:8px">' +
-                    '<img src="' + h(logoUrl) + '" style="max-height:38px;max-width:140px;object-fit:contain;vertical-align:middle" onerror="this.closest(\'div\').remove();" alt="' + h(icao) + '"></div>';
-            }
-
             // Netzwerk-Piloten (VATSIM/IVAO): dieselbe Schmalrumpf-Silhouette,
             // grau und kleiner, damit die eigenen VA-Fluege herausstechen.
             function netzFliegerIcon(heading, ivao) {
@@ -1107,15 +1097,6 @@
                 return L.divIcon({ html:'<div style="width:'+w+'px;height:'+hgt+'px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;cursor:pointer"><span style="font-size:9px;font-weight:700;color:#1a1a1a;text-shadow:0 0 3px #fff,0 0 3px #fff;letter-spacing:.3px;line-height:1">'+h(icao)+'</span><div style="display:flex;gap:2px;align-items:center">'+dots+'</div></div>', className:'vatsim-airport-marker', iconSize:[w,hgt], iconAnchor:[w/2,hgt/2] });
             }
 
-            function vRow(label, value) {
-                return '<div class="vatsim-popup-row"><span class="label">'+h(label)+'</span><span class="value">'+h(value)+'</span></div>';
-            }
-
-            function buildPilotPopup(p) {
-                var fp=p.flight_plan||{}, dep=fp.departure||'—', arr=fp.arrival||'—';
-                return '<div class="vatsim-popup"><div class="vatsim-popup-header">'+buildLogoHtml(p.callsign)+'<div class="vatsim-popup-callsign">'+h(p.callsign)+'</div><div class="vatsim-popup-route">'+h(dep)+' &rsaquo; '+h(arr)+'</div></div><div class="vatsim-popup-body">'+vRow('Aircraft',fp.aircraft_short||fp.aircraft_faa||'—')+vRow('Altitude',p.altitude?p.altitude.toLocaleString()+' ft':'—')+vRow('Speed',p.groundspeed?p.groundspeed+' kts':'—')+vRow('Heading',p.heading!=null?p.heading+'°':'—')+vRow('Pilot',p.name||'—')+'</div></div>';
-            }
-
             var CTRL_RATINGS = {1:'OBS',2:'S1',3:'S2',4:'S3',5:'C1',6:'C2',7:'C3',8:'I1',9:'I2',10:'I3',11:'SUP',12:'ADM'};
             var IVAO_CTRL_RATINGS = {1:'OBS',2:'AS1',3:'AS2',4:'AS3',5:'ADC',6:'APC',7:'ACC',8:'SEC',9:'SAI',10:'CAI',11:'SUP',12:'ADM'};
 
@@ -1136,46 +1117,89 @@
             function safeUrl(u) { return (u && /^https:\/\/[a-zA-Z0-9._\-\/]+$/.test(u)) ? u : ''; }
             function safeCallsign(s) { return s ? String(s).replace(/[^A-Z0-9_\-]/gi,'').substring(0,20) : ''; }
             function safeFreq(s) { return s ? String(s).replace(/[^0-9.]/g,'').substring(0,8) : ''; }
-            function ctrlRatingBadge(rating) {
-                if (!rating) return '';
-                var r=CTRL_RATINGS[rating]||('R'+rating);
-                var rColor=rating>=11?'#8e44ad':rating>=8?'#c0392b':rating>=5?'#27ae60':rating>=2?'#2980b9':'#95a5a6';
-                return '<span style="background:'+rColor+';color:#fff;padding:1px 5px;border-radius:3px;font-size:9px;font-weight:700;letter-spacing:.3px">'+r+'</span>';
-            }
             function ctrlOnlineTime(logonTime) {
                 if (!logonTime) return '';
                 try { var diff=Math.floor((Date.now()-new Date(logonTime).getTime())/60000),h=Math.floor(diff/60),m=diff%60; return h>0?h+'h '+m+'min':m+'min'; } catch(e){return '';}
             }
-            function ctrlInfoLine(c) {
-                var name   = h(c.name || '');
-                var cidRaw = c.cid ? String(c.cid).replace(/[^0-9A-Z]/gi,'') : '';
-                var cid    = cidRaw ? '#'+cidRaw : '';
-                var rMap   = (c.network==='IVAO') ? IVAO_CTRL_RATINGS : CTRL_RATINGS;
-                var rNum   = parseInt(c.rating)||0;
-                var rating = rNum ? (rMap[rNum]||('R'+rNum)) : '';
-                var online = ctrlOnlineTime(c.logon_time);
-                var rColor = rNum>=11?'#8e44ad':rNum>=8?'#c0392b':rNum>=5?'#27ae60':rNum>=2?'#2980b9':'#95a5a6';
-                var parts = [];
-                if(name) parts.push('<span style="font-weight:600;color:#333">'+name+'</span>');
-                if(cid)  { var cidHtml = safeUrl(c.cid_link||'') ? '<a href="'+safeUrl(c.cid_link||'')+'" target="_blank" rel="noopener noreferrer" style="color:#3498db;font-size:10px;text-decoration:none" title="IVAO Tracker">'+cid+' ↗</a>' : '<span style="color:#aaa;font-size:10px">'+cid+'</span>'; parts.push(cidHtml); }
-                if(rating) parts.push('<span style="background:'+rColor+';color:#fff;padding:1px 5px;border-radius:3px;font-size:9px;font-weight:700;vertical-align:middle">'+rating+'</span>');
-                if(online) parts.push('<span style="font-size:10px;color:#777;white-space:nowrap">⏱ '+online+'</span>');
-                if(!parts.length) return '';
-                return '<div style="font-size:11px;margin-top:4px;display:flex;flex-wrap:wrap;align-items:center;gap:4px">'+parts.join('')+'</div>';
+            // ── Fenster auf der Karte (Lotsen, ATIS, Netz-Piloten): ein Aufbau fuer VATSIM und IVAO ──
+            var FENSTER_T = {
+                de: { sender: 'Kennung', seit: 'online seit', oben: 'Oberer Luftraum', anflug: 'Anflugkontrolle', flugzeug: 'Flugzeug', hoehe: 'Höhe', kurs: 'Kurs', pilot: 'Pilot' },
+                en: { sender: 'ID', seit: 'online for', oben: 'Upper airspace', anflug: 'Approach control', flugzeug: 'Aircraft', hoehe: 'Altitude', kurs: 'Heading', pilot: 'Pilot' }
+            };
+            var STELLEN = { 0: ['OBS', '#66727f'], 2: ['DEL', '#2471a3'], 3: ['GND', '#b9480a'], 4: ['TWR', '#c0392b'], 5: ['APP', '#1e7e45'], 6: ['CTR', '#117a65'] };
+            function fensterKopf(titel, unter, netz) {
+                return '<header class="lm3-f-kopf"><b>' + h(titel) + '</b><span class="lm3-f-netz' + (netz === 'IVAO' ? ' ist-ivao' : '') + '">' + h(netz) + '</span>' +
+                    (unter ? '<span class="lm3-f-unter">' + h(unter) + '</span>' : '') + '</header>';
             }
-
-            function buildAirportCtrlPopup(icao, ctrlList, atisList) {
-                var order={2:1,3:2,4:3,0:4,5:5};
-                ctrlList=ctrlList.slice().sort(function(a,b){return(order[a.facility]||9)-(order[b.facility]||9);});
-                var BADGE={0:{label:'OBS',color:'#7f8c8d'},2:{label:'DEL',color:'#2980b9'},3:{label:'GND',color:'#d35400'},4:{label:'TWR',color:'#c0392b'},5:{label:'APP',color:'#27ae60'}};
-                var ctrlRows=ctrlList.map(function(c){
- var t=BADGE[c.facility]||{label:'ATC',color:'#7f8c8d'};return '<div style="padding:7px 0;border-bottom:1px solid #f0f0f0"><div style="display:flex;align-items:center;gap:8px;margin-bottom:3px"><span style="background:'+t.color+';color:#fff;padding:3px 8px;border-radius:4px;font-size:10px;font-weight:700;letter-spacing:.5px;flex-shrink:0">'+h(t.label)+'</span><span style="font-size:13px;font-weight:700;color:#1a1a1a">'+h(c.callsign||'—')+'</span><span style="font-size:12px;color:#888;margin-left:auto">'+h(safeFreq(c.frequency||''))+'</span></div>'+ctrlInfoLine(c)+'</div>';}).join('');
-                var atisRows='';
-                var atisId='atis_'+icao.replace(/\W/g,'')+'_'+Date.now();
-                if(atisList&&atisList.length){var atisBlocks=atisList.map(function(a){var lines=Array.isArray(a.text_atis)?a.text_atis:[];var fullText=h(lines.join(' '));var preview=fullText.length>60?fullText.substring(0,60)+'…':fullText;var hasMore=fullText.length>60;return '<div style="padding:6px 0;border-bottom:1px solid #f0f0f0"><div style="display:flex;align-items:center;gap:8px;margin-bottom:4px"><span style="background:#5dade2;color:#fff;padding:2px 7px;border-radius:3px;font-size:10px;font-weight:700;flex-shrink:0">ATIS</span><span style="font-size:12px;font-weight:700;color:#1a1a1a">'+h(a.callsign)+'</span><span style="font-size:12px;color:#888;margin-left:auto">'+safeFreq(a.frequency||'—')+'</span></div>'+(fullText?('<div style="font-size:10px;color:#555;line-height:1.5;background:#f8faff;padding:5px 8px;border-radius:4px;word-break:break-word"><span class="atis-preview-'+atisId+'">'+preview+'</span><span class="atis-full-'+atisId+'" style="display:none">'+fullText+'</span>'+(hasMore?'<br><span onclick="var p=this.parentElement;var prev=p.querySelector(\'.atis-preview-'+atisId+'\');var full=p.querySelector(\'.atis-full-'+atisId+'\');if(full.style.display===\'none\'){prev.style.display=\'none\';full.style.display=\'\';this.textContent=\'▲ Hide ATIS\';}else{prev.style.display=\'\';full.style.display=\'none\';this.textContent=\'▼ Show full ATIS\';}" style="color:#3498db;cursor:pointer;font-size:10px;font-weight:600">▼ Show full ATIS</span>':'')+'</div>'):'')+'</div>';}).join('');atisRows='<div style="margin-top:4px;padding-top:8px;border-top:2px dashed #d6eaf8">'+atisBlocks+'</div>';}
-                var total=ctrlList.length+(atisList?atisList.length:0);
-                var airportFullName=airportNameCache[icao]||airportNameCache['K'+icao]||'';
-                return '<div class="vatsim-popup"><div class="vatsim-popup-header"><div class="vatsim-popup-callsign">'+h(icao)+'</div><div style="display:flex;align-items:center;gap:6px;margin-top:2px">'+(airportFullName?'<span class="vatsim-popup-route" style="margin:0">'+h(airportFullName)+'</span>':'')+'<span style="background:#27ae60;color:#fff;font-size:8px;font-weight:700;padding:2px 6px;border-radius:3px;letter-spacing:.5px;flex-shrink:0">VATSIM</span></div><div style="font-size:11px;color:#aaa;margin-top:3px">'+total+' station'+(total!==1?'s':'')+' active</div></div><div class="vatsim-popup-body">'+ctrlRows+atisRows+'</div></div>';
+            // Eine Stelle: Kuerzel, Rufzeichen und – als wichtigster Wert – die Frequenz; darunter, wer dort sitzt
+            function fensterStelle(kuerzel, farbe, rufzeichen, freq, unten) {
+                return '<div class="lm3-f-stelle"><span class="lm3-f-art" style="background:' + farbe + '">' + h(kuerzel) + '</span><b>' + h(rufzeichen || '—') + '</b>' +
+                    '<span class="lm3-f-freq">' + h(safeFreq(freq) || '—') + '</span>' + (unten ? '<div class="lm3-f-wer">' + unten + '</div>' : '') + '</div>';
+            }
+            function lotsenZeile(c) {
+                var t = FENSTER_T[LM_SPRACHE], nr = parseInt(c.rating) || 0, zeit = ctrlOnlineTime(c.logon_time);
+                var cid = c.cid ? String(c.cid).replace(/[^0-9A-Z]/gi, '') : '', link = safeUrl(c.cid_link || '');
+                var rating = nr ? (((c.network === 'IVAO') ? IVAO_CTRL_RATINGS : CTRL_RATINGS)[nr] || ('R' + nr)) : '';
+                return [
+                    c.name && String(c.name) !== cid ? '<span>' + h(c.name) + '</span>' : '',
+                    cid ? (link ? '<a href="' + link + '" target="_blank" rel="noopener noreferrer">' + h(t.sender + ' ' + cid) + ' ↗</a>' : '<span>' + h(t.sender + ' ' + cid) + '</span>') : '',
+                    rating ? '<span>' + h(rating) + '</span>' : '',
+                    zeit ? '<span>' + h(t.seit + ' ' + zeit) + '</span>' : ''
+                ].filter(Boolean).join('');
+            }
+            function buildAirportCtrlPopup(icao, ctrlList, atisList, netz) {
+                var order = { 2: 1, 3: 2, 4: 3, 0: 4, 5: 5 };
+                var stellen = ctrlList.slice().sort(function (a, b) { return (order[a.facility] || 9) - (order[b.facility] || 9); }).map(function (c) {
+                    var s = STELLEN[c.facility] || ['ATC', '#66727f'];
+                    return fensterStelle(s[0], s[1], c.callsign, c.frequency, lotsenZeile(c));
+                }).join('');
+                var atis = (atisList || []).map(function (a) {
+                    var text = (Array.isArray(a.text_atis) ? a.text_atis : []).join(' ');
+                    return fensterStelle('ATIS', '#2471a3', a.callsign, a.frequency, '') + (text ? '<p class="lm3-f-atis">' + h(text) + '</p>' : '');
+                }).join('');
+                return '<div class="lm3-f">' + fensterKopf(icao, airportNameCache[icao] || airportNameCache['K' + icao] || '', netz) + '<div class="lm3-f-rumpf">' + stellen + atis + '</div></div>';
+            }
+            function buildSektorPopup(info, name, art) {
+                var s = STELLEN[info.facility] || STELLEN[6];
+                return '<div class="lm3-f">' + fensterKopf(name || info.callsign, art, info.network || 'VATSIM') +
+                    '<div class="lm3-f-rumpf">' + fensterStelle(s[0], s[1], info.callsign, info.frequency, lotsenZeile(info)) + '</div></div>';
+            }
+            function buildPilotPopup(p) {
+                var t = FENSTER_T[LM_SPRACHE];
+                var wert = function (name, w) { return w ? '<div><dt>' + h(name) + '</dt><dd>' + h(w) + '</dd></div>' : ''; };
+                return '<div class="lm3-f">' + fensterKopf(p.callsign, (p.dep || '—') + ' › ' + (p.arr || '—'), p.netz) + '<dl class="lm3-f-werte">' +
+                    wert(t.flugzeug, p.typ) + wert(t.hoehe, p.alt ? window.LM3.zahl(Math.round(p.alt), LM_SPRACHE) + ' ft' : '') + wert('GS', p.gs ? p.gs + ' kt' : '') +
+                    wert(t.kurs, p.hdg != null ? p.hdg + '°' : '') + wert(t.pilot, p.name) + '</dl></div>';
+            }
+            // Die Netzdaten werden laufend neu gezeichnet: ein offenes Fenster bleibt dabei offen
+            var fensterOffen = null;
+            // Abstand zum Kartenrand: Zoomknoepfe links und Werkzeuge oben duerfen das Fenster nicht verdecken
+            var FENSTER_RAND = { links: [60, 56], rechts: [12, 8] };
+            function merkeFenster(map) {
+                fensterOffen = null;
+                var p = map._popup;
+                if (!p || !p.isOpen() || !p.options.schluessel) return;
+                var rumpf = p.getElement() && p.getElement().querySelector('.lm3-f-rumpf');
+                fensterOffen = { schluessel: p.options.schluessel, ort: p.getLatLng(), rollen: rumpf ? rumpf.scrollTop : 0, bis: Date.now() + 10000 };
+            }
+            function fenster(ebene, html, schluessel) {
+                var breite = window.innerWidth < 480 ? 270 : 320;
+                ebene.bindPopup(html, { minWidth: breite, maxWidth: breite, schluessel: schluessel, className: 'lm3-fenster',
+                    autoPanPaddingTopLeft: FENSTER_RAND.links, autoPanPaddingBottomRight: FENSTER_RAND.rechts });
+                var o = fensterOffen;
+                if (o && o.schluessel === schluessel && Date.now() < o.bis) {
+                    ebene.once('add', function () {
+                        if (fensterOffen !== o) return;
+                        fensterOffen = null;
+                        var p = ebene.getPopup();
+                        p.options.autoPan = false;
+                        ebene.openPopup(o.ort);
+                        p.options.autoPan = true;
+                        var rumpf = p.getElement() && p.getElement().querySelector('.lm3-f-rumpf');
+                        if (rumpf) rumpf.scrollTop = o.rollen;
+                    });
+                }
+                return ebene;
             }
 
             function polyCenter(feature) {
@@ -1314,10 +1338,10 @@
                     var isUpper=!!info.isUpper;
                     var fillOpacity=isUpper?0:0.08, hoverFill=isUpper?0.06:0.22, borderWeight=isUpper?2:1.5, dashArray=isUpper?'10 6':'5 4';
                     var shortSafe = h(short);
-                    var callsignSafe = h(info.callsign || '—');
                     var freqSafe = safeFreq(info.frequency || '') || '—';
                     var firLabelSafe = h((freqSafe && freqSafe !== '—') ? freqSafe : ((firName || '').split(' ')[0] || '—'));
-                    var netBadge=info.network==='IVAO'?'<span style="background:#e67e22;color:#fff;font-size:8px;font-weight:700;padding:2px 6px;border-radius:3px;letter-spacing:.5px;flex-shrink:0">IVAO</span>':'<span style="background:#27ae60;color:#fff;font-size:8px;font-weight:700;padding:2px 6px;border-radius:3px;letter-spacing:.5px;flex-shrink:0">VATSIM</span>'; var popupContent='<div class="vatsim-popup"><div class="vatsim-popup-header"><div class="vatsim-popup-callsign">'+callsignSafe+'</div><div style="display:flex;align-items:center;gap:6px;margin-top:2px"><span class="vatsim-popup-route" style="margin:0">'+h(firName)+'</span>'+netBadge+'</div>'+(isUpper?'<div style="font-size:10px;color:#8e44ad;font-weight:700;margin-top:2px">▲ Upper Airspace</div>':'')+'</div><div class="vatsim-popup-body">'+vRow('Frequency',safeFreq(info.frequency || '') || '—')+ctrlInfoLine(info)+'</div></div>';
+                    var popupContent=buildSektorPopup(info,firName,isUpper?FENSTER_T[LM_SPRACHE].oben:'');
+                    var fensterKennung=(info.network||'VATSIM')+' '+info.callsign;
                     var anDerDatumsgrenze=false;
                     features.forEach(function(feature){
                         try {
@@ -1325,7 +1349,7 @@
                                 var layer=L.geoJSON(feature,{style:{color:color,weight:borderWeight,opacity:0.75,fillColor:color,fillOpacity:fillOpacity,dashArray:dashArray}});
                                 layer.on('mouseover',function(e){e.target.setStyle({fillOpacity:hoverFill,weight:borderWeight+0.5,dashArray:''}); });
                                 layer.on('mouseout',function(e){e.target.setStyle({fillOpacity:fillOpacity,weight:borderWeight,dashArray:dashArray}); });
-                                layer.bindPopup(popupContent,{maxWidth:260});
+                                fenster(layer,popupContent,fensterKennung);
                                 layer.addTo(sectorLayer);
                                 return;
                             }
@@ -1340,7 +1364,7 @@
                                 var u=d?lmVerschoben(umriss,d):umriss;
                                 var fl=L.geoJSON(f,{style:{stroke:false,fillColor:color,fillOpacity:fillOpacity}});
                                 var rd=L.geoJSON(u,{interactive:false,style:{color:color,weight:borderWeight,opacity:0.75,dashArray:dashArray,fill:false}});
-                                fl.bindPopup(popupContent,{maxWidth:260});
+                                fenster(fl,popupContent,fensterKennung);
                                 flaechen.push(fl); raender.push(rd);
                             });
                             var hover=function(an){
@@ -1395,31 +1419,6 @@
                 // Netz-Zusatz "IVAO" statt Rahmen: steht ein VATSIM-Kasten daneben, bleiben beide unterscheidbar.
                 var w=Math.max((Object.keys(counts).length+1)*18,icao.length*7+30,30)+16,hgt=36;
                 return L.divIcon({html:'<div style="width:'+w+'px;height:'+hgt+'px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;cursor:pointer"><span style="font-size:9px;font-weight:700;color:#1a1a1a;text-shadow:0 0 3px #fff,0 0 3px #fff;letter-spacing:.3px;line-height:1">'+h(icao)+' <span style="font-size:7px;font-weight:800;color:#5b6472">IVAO</span></span><div style="display:flex;gap:2px;align-items:center">'+dots+'</div></div>',className:'ivao-airport-marker',iconSize:[w,hgt],iconAnchor:[w/2,hgt/2]});
-            }
-
-            function buildAirportCtrlPopupIvao(icao, ctrlList, atisList) {
-                var order={2:1,3:2,4:3,0:4,5:5};
-                ctrlList=ctrlList.slice().sort(function(a,b){return(order[a.facility]||9)-(order[b.facility]||9);});
-                var BADGE={0:{label:'OBS',color:'#7f8c8d'},2:{label:'DEL',color:'#2980b9'},3:{label:'GND',color:'#d35400'},4:{label:'TWR',color:'#c0392b'},5:{label:'APP',color:'#27ae60'}};
-                var ctrlRows=ctrlList.map(function(c){
-                    var t=BADGE[c.facility]||{label:'ATC',color:'#7f8c8d'};
-                    return '<div style="padding:7px 0;border-bottom:1px solid #f0f0f0"><div style="display:flex;align-items:center;gap:8px;margin-bottom:3px"><span style="background:'+t.color+';color:#fff;padding:3px 8px;border-radius:4px;font-size:10px;font-weight:700;letter-spacing:.5px;flex-shrink:0">'+h(t.label)+'</span><span style="font-size:13px;font-weight:700;color:#1a1a1a">'+h(c.callsign||'—')+'</span><span style="font-size:12px;color:#888;margin-left:auto">'+h(safeFreq(c.frequency||''))+'</span></div>'+ctrlInfoLine(c)+'</div>';
-                }).join('');
-                var atisRows='';
-                var atisId='atis_ivao_'+icao.replace(/\W/g,'')+'_'+Date.now();
-                if(atisList&&atisList.length){
-                    var atisBlocks=atisList.map(function(a){
-                        var lines=Array.isArray(a.text_atis)?a.text_atis:[];
-                        var fullText=h(lines.join(' '));
-                        var preview=fullText.length>60?fullText.substring(0,60)+'…':fullText;
-                        var hasMore=fullText.length>60;
-                        return '<div style="padding:6px 0;border-bottom:1px solid #f0f0f0"><div style="display:flex;align-items:center;gap:8px;margin-bottom:4px"><span style="background:#5dade2;color:#fff;padding:2px 7px;border-radius:3px;font-size:10px;font-weight:700;flex-shrink:0">ATIS</span><span style="font-size:12px;font-weight:700;color:#1a1a1a">'+h(a.callsign)+'</span><span style="font-size:12px;color:#888;margin-left:auto">'+safeFreq(a.frequency||'—')+'</span></div>'+(fullText?('<div style="font-size:10px;color:#555;line-height:1.5;background:#f8faff;padding:5px 8px;border-radius:4px;word-break:break-word"><span class="atis-preview-'+atisId+'">'+preview+'</span><span class="atis-full-'+atisId+'" style="display:none">'+fullText+'</span>'+(hasMore?'<br><span onclick="var p=this.parentElement;var prev=p.querySelector(\'.atis-preview-'+atisId+'\');var full=p.querySelector(\'.atis-full-'+atisId+'\');if(full.style.display===\'none\'){prev.style.display=\'none\';full.style.display=\'\';this.textContent=\'▲ Hide ATIS\';}else{prev.style.display=\'\';full.style.display=\'none\';this.textContent=\'▼ Show full ATIS\';}" style="color:#3498db;cursor:pointer;font-size:10px;font-weight:600">▼ Show full ATIS</span>':'')+'</div>'):'')+'</div>';
-                    }).join('');
-                    atisRows='<div style="margin-top:4px;padding-top:8px;border-top:2px dashed #fde8cc">'+atisBlocks+'</div>';
-                }
-                var total=ctrlList.length+(atisList?atisList.length:0);
-                var airportFullName=airportNameCache[icao]||airportNameCache['K'+icao]||'';
-                return '<div class="vatsim-popup"><div class="vatsim-popup-header"><div class="vatsim-popup-callsign">'+h(icao)+'</div><div style="display:flex;align-items:center;gap:6px;margin-top:2px">'+(airportFullName?'<span class="vatsim-popup-route" style="margin:0">'+h(airportFullName)+'</span>':'')+'<span style="background:#e67e22;color:#fff;font-size:8px;font-weight:700;padding:2px 6px;border-radius:3px;letter-spacing:.5px;flex-shrink:0">IVAO</span></div><div style="font-size:11px;color:#aaa;margin-top:3px">'+total+' station'+(total!==1?'s':'')+' active</div></div><div class="vatsim-popup-body">'+ctrlRows+atisRows+'</div></div>';
             }
 
             // Abruf mit Zeitgrenze bis einschliesslich Antwortkoerper: ein haengender Feed
@@ -1519,6 +1518,7 @@
                     loadFirNames()
                 ]).then(function(results){
                     var data=results[0];
+                    merkeFenster(map);
                     vatsimPilotsLayer.clearLayers();
                     vatsimCtrlLayer.clearLayers();
                     var pilots=data.pilots||[];
@@ -1526,7 +1526,8 @@
                     pilots.forEach(function(p){
                         if(p.latitude==null||p.longitude==null) return;
                         var fp=p.flight_plan||{};
-                        var marker=L.marker([p.latitude,p.longitude],{icon:buildAircraftIcon(p.heading),title:p.callsign}).bindPopup(buildPilotPopup(p),{maxWidth:280});
+                        var marker=L.marker([p.latitude,p.longitude],{icon:buildAircraftIcon(p.heading),title:p.callsign});
+                        fenster(marker,buildPilotPopup({callsign:p.callsign,netz:'VATSIM',dep:fp.departure,arr:fp.arrival,typ:fp.aircraft_short||fp.aircraft_faa,alt:p.altitude,gs:p.groundspeed,hdg:p.heading,name:p.name}),'VATSIM '+p.callsign);
                         if(fp.arrival){marker.on('click',function(){showRouteLine(map,[p.latitude,p.longitude],fp.arrival.toUpperCase());});}
                         marker.addTo(vatsimPilotsLayer);
                     });
@@ -1580,7 +1581,7 @@
                         var group=airportGroups[key]||{pos:atisGroups[key].pos,ctrls:[]};
                         var atisList=atisGroups[key]?atisGroups[key].list:[];
                         ctrlDone+=group.ctrls.length+atisList.length;
-                        L.marker(group.pos,{icon:buildAirportCtrlIcon(icao,group.ctrls,atisList),title:icao,zIndexOffset:500}).bindPopup(buildAirportCtrlPopup(icao,group.ctrls,atisList),{maxWidth:300}).addTo(vatsimCtrlLayer);
+                        fenster(L.marker(group.pos,{icon:buildAirportCtrlIcon(icao,group.ctrls,atisList),title:icao,zIndexOffset:500}),buildAirportCtrlPopup(icao,group.ctrls,atisList,'VATSIM'),'VATSIM '+icao).addTo(vatsimCtrlLayer);
                     });
 
                     var activeFirMap={};
@@ -1592,7 +1593,7 @@
                         ctrlDone++;
                         if(entry.isTracon){
                             var traconIcon=L.divIcon({html:'<div style="display:flex;flex-direction:column;align-items:center;white-space:nowrap;pointer-events:auto"><div style="background:'+color+';color:#fff;padding:2px 8px;border-radius:3px;font-size:10px;font-weight:700;letter-spacing:.5px;box-shadow:0 1px 4px rgba(0,0,0,0.4);border:1px solid rgba(255,255,255,0.5);line-height:1.4">'+h(root)+'</div><div style="width:4px;height:4px;border-radius:50%;background:'+color+';margin-top:2px"></div></div>',className:'lm3-tracon',iconSize:[root.length*8+16,26],iconAnchor:[(root.length*8+16)/2,13]});
-                            L.marker(entry.pos,{icon:traconIcon,title:c.callsign,zIndexOffset:400}).bindPopup('<div class="vatsim-popup"><div class="vatsim-popup-header"><div class="vatsim-popup-callsign">'+h(c.callsign||'—')+'</div><div class="vatsim-popup-route">TRACON / Approach Control</div></div><div class="vatsim-popup-body">'+vRow('Frequency',safeFreq(c.frequency||'') || '—')+ctrlInfoLine(c)+'</div></div>',{maxWidth:260}).addTo(vatsimCtrlLayer);
+                            fenster(L.marker(entry.pos,{icon:traconIcon,title:c.callsign,zIndexOffset:400}),buildSektorPopup(c,c.callsign,FENSTER_T[LM_SPRACHE].anflug),'VATSIM '+c.callsign).addTo(vatsimCtrlLayer);
                         } else {
                             var mapKey=parts.length>=3?root+'_'+parts[1].toUpperCase():root;
                             var g=window.LM3.grenzenFuerLotse(c.callsign,vatspyFir.firNachWort,vatspyFir.uirNachWort);
@@ -1630,6 +1631,7 @@
                     if(dotEl)   { dotEl.classList.add('live'); dotEl.classList.remove('fehler'); }
                     if(!showIvao) return true;
 
+                    merkeFenster(map);
                     ivaoPilotsLayer.clearLayers(); ivaoCtrlLayer.clearLayers();
                     var IVAO_FAC={'DEL':2,'GND':3,'TWR':4,'APP':5,'DEP':5,'CTR':6,'FSS':1};
 
@@ -1637,8 +1639,8 @@
                         var trk=p.lastTrack||{},lat=parseFloat(trk.latitude),lon=parseFloat(trk.longitude);
                         if(isNaN(lat)||isNaN(lon)) return;
                         var fp=p.flightPlan||{},dep=fp.departureId||'—',arr=fp.arrivalId||'—',ac=(fp.aircraft&&fp.aircraft.icaoCode)||'—',hdg=trk.heading||0;
-                        var popupHtml='<div class="vatsim-popup"><div class="vatsim-popup-header">'+buildLogoHtml(p.callsign)+'<div class="vatsim-popup-callsign">'+h(p.callsign)+'</div><div class="vatsim-popup-route">'+h(dep)+' &rsaquo; '+h(arr)+'</div><div style="font-size:9px;font-weight:700;color:#e67e22;margin-top:2px">IVAO</div></div><div class="vatsim-popup-body">'+vRow('Aircraft',ac)+vRow('Altitude',trk.altitude?trk.altitude.toLocaleString()+' ft':'—')+vRow('Speed',trk.groundSpeed?trk.groundSpeed+' kts':'—')+vRow('Heading',hdg+'°')+vRow('Pilot',String(p.userId||'—'))+'</div></div>';
-                        var marker=L.marker([lat,lon],{icon:buildIvaoAircraftIcon(hdg),title:p.callsign}).bindPopup(popupHtml,{maxWidth:280});
+                        var marker=L.marker([lat,lon],{icon:buildIvaoAircraftIcon(hdg),title:p.callsign});
+                        fenster(marker,buildPilotPopup({callsign:p.callsign,netz:'IVAO',dep:dep,arr:arr,typ:ac,alt:trk.altitude,gs:trk.groundSpeed,hdg:hdg,name:p.userId}),'IVAO '+p.callsign);
                         if(arr&&arr!=='—'){marker.on('click',function(){routeLineLayer.clearLayers();showRouteLine(map,[lat,lon],arr);});}
                         marker.addTo(ivaoPilotsLayer);
                     });
@@ -1667,7 +1669,7 @@
 
                     Object.keys(ivaoAirportGroups).forEach(function(key){
                         var group=ivaoAirportGroups[key], icao=group.name, pos=group.pos;
-                        L.marker(pos,{icon:buildAirportCtrlIconIvao(icao,group.ctrls,group.atis),title:icao,zIndexOffset:490}).bindPopup(buildAirportCtrlPopupIvao(icao,group.ctrls,group.atis),{maxWidth:300}).addTo(ivaoCtrlLayer);
+                        fenster(L.marker(pos,{icon:buildAirportCtrlIconIvao(icao,group.ctrls,group.atis),title:icao,zIndexOffset:490}),buildAirportCtrlPopup(icao,group.ctrls,group.atis,'IVAO'),'IVAO '+icao).addTo(ivaoCtrlLayer);
                     });
 
                     letzteIvaoFirMap=ivaoFirMap;
@@ -1854,6 +1856,7 @@
                     if (el.kopfGeplant) el.kopfGeplant.hidden = tab !== 'geplant';
                     zeichneListe();
                     zeichneKachel();
+                    if (el.kachel) zeichneMarker();
                 }
                 if (el.tabAktiv) el.tabAktiv.addEventListener('click', function () { setzeTab('aktiv'); });
                 if (el.tabGeplant) el.tabGeplant.addEventListener('click', function () { setzeTab('geplant'); });
@@ -2105,7 +2108,8 @@
                         var lage = lageFuer(f);
                         if (!lage) return;
                         sichtbar[f.id] = true;
-                        var gew = zustand.auswahl === f.id;
+                        // auch der Flug, den die Kachel ohne Klick zeigt
+                        var gew = zustand.auswahl === f.id || (zustand.tab === 'aktiv' && zustand.gezeigt === f.id);
                         var m = marker[f.id];
                         if (!m) {
                             m = L.marker(lage, { icon: icon(f, gew), keyboard: true, title: f.callsign || f.id, riseOnHover: true });
@@ -2448,6 +2452,8 @@
 
                 function folge(sofort) {
                     if (!zustand.folgen && !zustand.ersteAnsicht) return;
+                    // Wer gerade ein Fenster liest, dem wird die Karte nicht weggeschoben
+                    if (!sofort && map._popup && map._popup.isOpen()) return;
                     var gew = zustand.auswahl ? findeFlug(zustand.auswahl) : null;
                     if (gew && gew.pos) { zentriere(lageFuer(gew), !sofort); return; }
                     var punkte = [];

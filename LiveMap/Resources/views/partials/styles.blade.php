@@ -502,6 +502,30 @@
                     .lm3 .leaflet-popup-content-wrapper { border-radius: var(--lm-r); box-shadow: var(--lm-schatten); padding: 0; }
                     .lm3.ist-dunkel .leaflet-popup-content-wrapper, .lm3.ist-dunkel .leaflet-popup-tip { background: #18202d; color: var(--lm-text); }
                     .lm3.ist-dunkel .leaflet-container a.leaflet-popup-close-button { color: var(--lm-text-2); }
+                    /* Fenster auf der Karte (Lotsen, ATIS, Netz-Piloten): links buendig, Frequenz als
+                       wichtigster Wert rechts (Thomas 15.12.2026: alte Fenster „gruselig“) */
+                    .lm3 .lm3-fenster .leaflet-popup-content { width: auto; line-height: 1.4; font-size: 13.5px; color: var(--lm-text); }
+                    .lm3 .lm3-fenster a.leaflet-popup-close-button { top: 9px; right: 8px; width: 28px; height: 28px; line-height: 27px; font-size: 20px; border-radius: 6px; }
+                    .lm3 .lm3-fenster a.leaflet-popup-close-button:hover { background: var(--lm-zeile-hover); color: var(--lm-text); }
+                    .lm3-f-kopf { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 9px; padding: 12px 46px 11px 16px; background: var(--lm-flaeche-2); border-bottom: 1px solid var(--lm-linie); }
+                    .lm3-f-kopf b { font-size: 19px; line-height: 1.25; font-weight: 750; }
+                    .lm3-f-netz { font-size: 11px; font-weight: 700; letter-spacing: .04em; color: #1e7e45; }
+                    .lm3-f-netz.ist-ivao { color: #b9480a; }
+                    .lm3.ist-dunkel .lm3-f-netz { color: #5fd08b; }
+                    .lm3.ist-dunkel .lm3-f-netz.ist-ivao { color: #f3a262; }
+                    .lm3-f-unter { flex: 1 0 100%; font-size: 13.5px; color: var(--lm-text-2); }
+                    .lm3-f-rumpf { max-height: 250px; overflow-y: auto; overscroll-behavior: contain; padding: 2px 16px 6px; }
+                    .lm3-f-stelle { display: grid; grid-template-columns: 46px minmax(0, 1fr) auto; align-items: center; gap: 2px 10px; padding: 10px 0; }
+                    .lm3-f-stelle ~ .lm3-f-stelle { border-top: 1px solid var(--lm-linie); }
+                    .lm3-f-art { padding: 3px 0; border-radius: 5px; text-align: center; font-size: 11px; font-weight: 700; color: #fff; }
+                    .lm3-f-stelle b { font-size: 14px; overflow-wrap: anywhere; }
+                    .lm3-f-freq { font-size: 17px; font-weight: 750; font-variant-numeric: tabular-nums; }
+                    .lm3-f-wer { grid-column: 2 / -1; display: flex; flex-wrap: wrap; gap: 0 10px; font-size: 12.5px; color: var(--lm-text-2); }
+                    .lm3 .lm3-f-wer a { color: var(--lm-akzent); }
+                    .lm3 .lm3-f-atis { margin: -2px 0 12px; font-size: 12.5px; line-height: 1.5; color: var(--lm-text-2); overflow-wrap: anywhere; }
+                    .lm3-f-werte { display: grid; grid-template-columns: repeat(3, auto); gap: 10px 20px; margin: 0; padding: 12px 16px 14px; }
+                    .lm3-f-werte dt { margin: 0; font-size: 12px; font-weight: 600; color: var(--lm-text-2); }
+                    .lm3-f-werte dd { margin: 0; font-size: 15px; font-weight: 700; }
 
                     /* ── Flugzeugsymbole: Silhouette nach Klasse, Fuellung = Phase ── */
                     .lm3-marker { background: none; border: 0; }
@@ -554,19 +578,7 @@
                     .lm3--schmal .lm3-unten .lm3-zeilen { max-height: none; }
                     .lm3--schmal.ohne-tafel-mobil .lm3-tafel { display: none; }
                     /* VATSIM/IVAO-Popups dunkel (Grundstil weiter unten, uebernommen) */
-                    .lm3.ist-dunkel .vatsim-popup-header { background: rgba(255,255,255,.04); border-bottom-color: var(--lm-linie); }
-                    .lm3.ist-dunkel .vatsim-popup-callsign, .lm3.ist-dunkel .vatsim-popup-row .value { color: var(--lm-text); }
-                    .lm3.ist-dunkel .vatsim-popup-route, .lm3.ist-dunkel .vatsim-popup-row .label { color: var(--lm-text-2); }
-                    .lm3.ist-dunkel .vatsim-popup-row { border-bottom-color: var(--lm-linie); }
-                    .lm3 .vatsim-popup-header { border-radius: var(--lm-r) var(--lm-r) 0 0; }
                     /* Popup-Bausteine haben feste Hell-Farben im style-Attribut: dunkel umfaerben */
-                    .lm3.ist-dunkel .vatsim-popup [style*="color:#1a1a1a"], .lm3.ist-dunkel .vatsim-popup [style*="color:#333"] { color: var(--lm-text) !important; }
-                    .lm3.ist-dunkel .vatsim-popup [style*="color:#555"], .lm3.ist-dunkel .vatsim-popup [style*="color:#777"],
-                    .lm3.ist-dunkel .vatsim-popup [style*="color:#888"], .lm3.ist-dunkel .vatsim-popup [style*="color:#aaa"],
-                    .lm3.ist-dunkel .vatsim-popup [style*="color:#5b6472"] { color: var(--lm-text-2) !important; }
-                    .lm3.ist-dunkel .vatsim-popup [style*="background:#f8faff"] { background: rgba(255,255,255,.05) !important; }
-                    .lm3.ist-dunkel .vatsim-popup [style*="solid #f0f0f0"], .lm3.ist-dunkel .vatsim-popup [style*="solid #eee"] { border-bottom-color: var(--lm-linie) !important; }
-                    .lm3.ist-dunkel .vatsim-popup [style*="dashed #"] { border-top-color: var(--lm-linie) !important; }
                     /* ── uebernommen: Wetterebenen, Netz-Legende, VATSIM/IVAO-Popups ── */
                     /* Wolken kommen weiss: auf hellen Karten unsichtbar, dort grau abdunkeln */
                     .lm3:not([data-grundkarte="dark"]):not([data-grundkarte="satellite"]) .owm-clouds-layer { filter: brightness(.5); }
@@ -668,13 +680,6 @@
                         box-shadow: 0 1px 4px rgba(0,0,0,0.4);
                     }
 
-                    .vatsim-popup {
-                        min-width: 220px;
-                        font-size: 13px;
-                        line-height: 1.5;
-                        padding: 0;
-                    }
-
                     .leaflet-popup-content {
                         margin: 0 !important;
                         overflow: hidden;
@@ -687,43 +692,6 @@
                         border: none !important;
                     }
 
-                    .vatsim-popup-header {
-                        background: #f8f9fa;
-                        border-bottom: 1px solid #eee;
-                        padding: 10px 14px 8px;
-                        text-align: center;
-                    }
-
-                    .vatsim-popup-callsign {
-                        font-size: 17px;
-                        font-weight: 800;
-                        letter-spacing: 1.5px;
-                        color: #1a1a1a;
-                    }
-
-                    .vatsim-popup-route {
-                        font-size: 13px;
-                        color: #555;
-                        margin-top: 2px;
-                        letter-spacing: 0.5px;
-                    }
-
-                    .vatsim-popup-body {
-                        padding: 10px 14px 12px;
-                        max-height: 60vh;
-                        overflow-y: auto;
-                    }
-
-                    .vatsim-popup-row {
-                        display: flex;
-                        justify-content: space-between;
-                        padding: 2px 0;
-                        border-bottom: 1px solid #f5f5f5;
-                    }
-
-                    .vatsim-popup-row:last-child { border-bottom: none; }
-                    .vatsim-popup-row .label { color: #999; font-size: 12px; }
-                    .vatsim-popup-row .value { font-weight: 600; color: #1a1a1a; font-size: 12px; }
 
                     .vatsim-ctrl-badge {
                         display: inline-block;

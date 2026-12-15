@@ -831,3 +831,24 @@ test('Wetterlader: Schluesselfehler und fehlende Kachel ohne Wiederholung, Abbru
 test('Wetter: Deckkraft wird verstaerkt, gedeckelt, Farben bleiben', () => {
   assert.deepEqual([...LM3.hebeDeckkraft(Uint8ClampedArray.from([10, 20, 30, 40, 1, 2, 3, 200, 9, 9, 9, 0]), 2, 0.8)], [10, 20, 30, 80, 1, 2, 3, 204, 9, 9, 9, 0]);
 });
+
+test('Fenster der Lotsen: ein Aufbau fuer beide Netze, alles Fremde maskiert, Frequenz und ganzer ATIS-Text', () => {
+  const hol = (von, bis) => { const i = skript.indexOf(von); assert.ok(i > 0, von); return skript.slice(i, skript.indexOf(bis, i)); };
+  const baue = (sprache) => {
+    const c = { LM_SPRACHE: sprache, airportNameCache: { EDDM: 'Munich' }, window: { LM3 }, Date };
+    vm.runInNewContext(hol('var CTRL_RATINGS = ', 'function polyCenter(') + '; this.platz = buildAirportCtrlPopup; this.pilot = buildPilotPopup; this.sektor = buildSektorPopup;', c);
+    return c;
+  };
+  const boese = '<img src=x onerror=alert(1)>', langer = 'ATIS ' + 'WORT '.repeat(60) + 'ENDE';
+  const html = baue('de').platz('EDDM', [{ callsign: 'EDDM_TWR', facility: 4, frequency: '118.705', name: boese, cid: 1, rating: 3 }, { callsign: 'EDDM_DEL', facility: 2, frequency: '121.780' }],
+    [{ callsign: 'EDDM_ATIS', frequency: '123.130', text_atis: [langer, boese] }], 'VATSIM');
+  assert.ok(!html.includes('<img'));
+  assert.ok(html.includes('118.705') && html.includes('Munich') && html.includes('ENDE') && html.includes('>S2<'));
+  assert.ok(html.indexOf('EDDM_DEL') < html.indexOf('EDDM_TWR') && html.indexOf('EDDM_TWR') < html.indexOf('EDDM_ATIS'));
+  const ivao = baue('en').platz('LIRF', [{ callsign: 'LIRF_GND', facility: 3, frequency: '121.9', cid: 7, cid_link: 'https://tracker.ivao.aero/atc/7', rating: 5, network: 'IVAO' }], [], 'IVAO');
+  assert.ok(ivao.includes('href="https://tracker.ivao.aero/atc/7"') && ivao.includes('>ADC<') && ivao.includes('ID 7'));
+  assert.ok(!baue('de').sektor({ callsign: boese, frequency: boese, network: 'VATSIM' }, boese, '').includes('<img'));
+  const pilot = baue('de').pilot({ callsign: 'DLH1', netz: 'VATSIM', dep: 'EDDF', arr: boese, alt: 35000, hdg: 0, name: boese });
+  assert.ok(!pilot.includes('<img') && pilot.includes('35.000 ft') && pilot.includes('0°') && !pilot.includes('GS'));
+  assert.ok(!/vatsim-popup/.test(skript));
+});
