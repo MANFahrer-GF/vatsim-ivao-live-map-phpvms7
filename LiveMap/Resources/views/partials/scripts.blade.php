@@ -1013,10 +1013,8 @@
                         ->map(function($bid) use ($lmAusfuehrlich) {
                             $f = $bid->flight;
                             if (!$f) return null;
-                            $bidUserName = optional($bid->user)->name;
-                            if (!$bidUserName) {
-                                $bidUserName = trim((optional($bid->user)->first_name ?? '') . ' ' . (optional($bid->user)->last_name ?? ''));
-                            }
+                            // Die Karte ist öffentlich und dies steht im Quelltext: nur die Kurzform von phpVMS („Max M“), nie der volle Name
+                            $bidUserName = optional($bid->user)->name_private;
                             if (!$bidUserName) $bidUserName = '—';
                             $logo = optional($f->airline)->logo;
                             if ($logo && !str_starts_with($logo, 'http')) $logo = url($logo);
