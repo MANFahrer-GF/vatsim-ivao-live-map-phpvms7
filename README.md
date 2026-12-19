@@ -67,7 +67,7 @@ Folder names are case-sensitive. A theme that extends another one still gets its
 
 Open **Admin → Live Map** (open for every user with admin panel access):
 
-1. Keep the source **phpVMS** (AeroACARS Live is German Sky Group only).
+1. Keep the source **phpVMS** (AeroACARS Live is for airlines flying with AeroACARS).
 1. Paste your OpenWeatherMap API key (or leave empty and disable the weather box).
 2. Keep **Enable server-side weather proxy** ON (recommended — your key never reaches the browser).
 3. Pick your default basemap, weather layer, network toggles, and UI colors.
@@ -99,7 +99,7 @@ No SSH/CLI commands are required for any of the above.
 Admin → Live Map → source:
 
 - **phpVMS** (default): the running PIREPs of this site.
-- **AeroACARS Live** (German Sky Group only): flights from the live server of German Sky Group's own ACARS client. It needs a read key that only German Sky Group has, so other VAs use **phpVMS**. The key stays on the server. Optional **VA prefix** limits the list to the flights of one VA.
+- **AeroACARS Live** (airlines flying with AeroACARS: German Sky Group and its partner airlines): flights from the AeroACARS live server. It needs a read key; a partner airline creates its own in AeroACARS Live under *Admin → My airline*, and that key only shows its own flights. Other VAs use **phpVMS**. The key stays on the server. Optional **VA prefix** limits the list to the flights of one VA.
 - **Both**: AeroACARS flights plus phpVMS-only flights. An AeroACARS flight and a phpVMS flight with the same pilot and the same callsign are shown as one flight (registration, PIREP link and logo come from the PIREP). If one source fails, the other is shown with a notice.
 
 ## Critical phpVMS Setting Note (Important)

@@ -4,6 +4,26 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [5.4.1] — 2026-12-19
+
+### Changed / Geändert
+- **AeroACARS Live / Beide auch für Partner-Airlines**: Partner-Airlines, die mit AeroACARS
+  fliegen, erzeugen ihren eigenen Lese-Schlüssel in AeroACARS Live unter *Admin → Meine Airline*.
+  Er zeigt nur die Flüge dieser Airline. Die Hilfetexte im Admin sagen das jetzt statt
+  „German Sky Group only“. Am Code der Karte ändert sich nichts.
+  *AeroACARS Live / Both for partner airlines too: airlines flying with AeroACARS create their own
+  read key in AeroACARS Live under Admin → My airline; it only shows that airline's flights. The
+  admin help texts now say so instead of "German Sky Group only". No change to the map code.*
+- **Datensparsamkeit**: Im Quelltext der öffentlichen Karte steht nur noch die Kurzform der
+  Pilotennamen („Thomas K.“), nicht mehr der volle Name.
+  *Data minimisation: the public map's page source only contains the short form of pilot names.*
+
+### Upgrade
+Dateien ersetzen, dann *Admin → Maintenance → Clear all caches*.
+*Replace the files, then Admin → Maintenance → Clear all caches.*
+
+---
+
 ## [5.4.0] — 2026-12-15
 
 ### Fixed / Behoben

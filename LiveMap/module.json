@@ -1,6 +1,6 @@
 {
     "name": "LiveMap",
-    "version": "5.4.0",
+    "version": "5.4.1",
     "alias": "livemap",
     "description": "Live Map admin settings, flight data proxy and weather proxy",
     "keywords": [

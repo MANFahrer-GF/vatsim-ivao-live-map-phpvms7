@@ -420,7 +420,7 @@ Unpack the ZIP on your computer first. You get:
 
 4) Settings
    Admin -> Live Map. Open it once and click Save.
-   - Source: phpVMS. (AeroACARS Live is for German Sky Group only.)
+   - Source: phpVMS. (AeroACARS Live is for airlines flying with AeroACARS.)
    - OpenWeatherMap key: paste it, or leave it empty - the map then just
      shows no weather.
    - Keep "server-side weather proxy" ON (the key never reaches the

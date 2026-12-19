@@ -138,20 +138,20 @@
             <div>
               <label for="flight_source">Source</label>
               <p class="lma-hilfe"><strong>phpVMS</strong> shows the running PIREPs of this site. This is the right choice for every VA.</p>
-              <p class="lma-hilfe"><strong>AeroACARS Live</strong> and <strong>Both</strong> are for <strong>German Sky Group only</strong>: they read the live server of German Sky Group's own ACARS client and need a read key that only German Sky Group has. Other VAs cannot use them.</p>
+              <p class="lma-hilfe"><strong>AeroACARS Live</strong> and <strong>Both</strong> are for airlines that fly with AeroACARS (German Sky Group and its partner airlines): they read the AeroACARS live server and need a read key. A partner airline creates its own key in AeroACARS Live under <em>Admin → My airline</em>; it only shows that airline's flights.</p>
             </div>
             <div>
               <select id="flight_source" name="flight_source" class="form-control">
                 <option value="phpvms" {{ $lmQuelle === 'phpvms' ? 'selected' : '' }}>phpVMS (running PIREPs)</option>
-                <option value="aeroacars" {{ $lmQuelle === 'aeroacars' ? 'selected' : '' }}>AeroACARS Live — German Sky Group only</option>
-                <option value="beide" {{ $lmQuelle === 'beide' ? 'selected' : '' }}>Both: AeroACARS Live + phpVMS — German Sky Group only</option>
+                <option value="aeroacars" {{ $lmQuelle === 'aeroacars' ? 'selected' : '' }}>AeroACARS Live — airlines flying with AeroACARS</option>
+                <option value="beide" {{ $lmQuelle === 'beide' ? 'selected' : '' }}>Both: AeroACARS Live + phpVMS — airlines flying with AeroACARS</option>
               </select>
             </div>
           </div>
           <div class="lma-zeile" data-lma-live>
             <div>
               <label for="live_key">AeroACARS Live read key</label>
-              <p class="lma-hilfe">Issued by German Sky Group. Stays on this server and is never sent to the browser.</p>
+              <p class="lma-hilfe">Created in AeroACARS Live (partner airlines: <em>Admin → My airline</em>). Stays on this server and is never sent to the browser.</p>
               <p class="lma-hilfe"><strong>Both</strong> matches AeroACARS flights to their PIREP by callsign and pilot and adds flights only phpVMS knows.</p>
             </div>
             <div>
@@ -166,7 +166,7 @@
           <div class="lma-zeile" data-lma-live>
             <div>
               <label for="va_prefix">VA prefix</label>
-              <p class="lma-hilfe">Only show AeroACARS Live flights of this VA, e.g. <code>gsg</code>. Empty shows every VA the key allows.</p>
+              <p class="lma-hilfe">Only show AeroACARS Live flights of this VA, e.g. <code>gsg</code> (your AeroACARS airline code). Empty shows every VA the key allows.</p>
             </div>
             <div>
               <input type="text" id="va_prefix" name="va_prefix" class="form-control" autocomplete="off" maxlength="20"
